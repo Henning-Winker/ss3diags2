@@ -125,11 +125,12 @@ ss3plot_retro <- function(x, type = c("SSB", "F"), fcast = TRUE, ci = 0.95, xmin
   p <- ggplot2::ggplot(mapping = ggplot2::aes(year, est, colour = peel))
   if(any(is.finite(ref$lo))) p <- p + ggplot2::geom_ribbon(data = ref[is.finite(lo)], ggplot2::aes(ymin = lo, ymax = hi),
                                                            fill = "grey70", colour = NA, alpha = 0.5)
-  p <- p + ggplot2::geom_line(data = ref, linewidth = 0.8) + ggplot2::geom_line(data = peels, linewidth = 0.6)
+  p <- p + ggplot2::geom_line(data = peels, linewidth = 0.6)   # peels first, reference run on top
   if(fcast && nrow(fc)) p <- p + ggplot2::geom_line(data = fc, linetype = 2, linewidth = 0.5) +
     ggplot2::geom_point(data = fc[year == endyr + 1], ggplot2::aes(fill = peel), shape = 21, colour = "black", size = 1.8,
                         show.legend = FALSE) + ggplot2::scale_fill_manual(values = cols, guide = "none")
-  p + ggplot2::scale_colour_manual(values = cols, breaks = pl, labels = c("Ref", pl[-1])) +
+  p + ggplot2::geom_line(data = ref, linewidth = 0.8) +
+    ggplot2::scale_colour_manual(values = cols, breaks = pl, labels = c("Ref", pl[-1])) +
     ggplot2::facet_wrap(~ quant, scales = "free_y", ncol = ncol, labeller = ggplot2::as_labeller(lab)) +
     ggplot2::coord_cartesian(xlim = c(xmin, max(ey) + if(fcast) 1 else 0)) + ggplot2::expand_limits(y = 0) +
     ggplot2::labs(x = "Year", y = NULL) + scale_x_year() + theme_ss3()
