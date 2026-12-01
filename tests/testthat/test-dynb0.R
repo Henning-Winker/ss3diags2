@@ -19,3 +19,9 @@ test_that("dynamic B0: annual denominator and reference year", {
   expect_equal(attr(si, "mle")[year == 2015]$stock, ssb/(0.4*b0y(2015)), tolerance = 1e-6)
   expect_true(!is.null(attr(si, "status")$depl))
 })
+
+test_that("ss3plot_dynb0 draws SSB with and without fishing", {
+  data(ss3phk, package = "ss3diags2")
+  expect_s3_class(ss3plot_dynb0(ss3phk), "ggplot")
+  expect_s3_class(ss3plot_dynb0(ss3phk, ref = 1966:1975, btgt = 0.4, text = FALSE), "ggplot")
+})

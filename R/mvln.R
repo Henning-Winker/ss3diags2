@@ -701,3 +701,61 @@ ss3plot_flqs <- function(x, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), worms = 0, c
   mv$basis$B <- lab; mv$basis$bbasis <- note; mv$basis$Btgtref <- btgt; mv$basis$dynB0 <- dynB0
   mv
 }
+
+#' Plot SSB with and without fishing (dynamic B0)
+#'
+#' SSB with fishing (with its CI) and the SS3 dynamic B0, the SSB projected with the estimated recruitment deviations
+#' and no fishing (\code{Dynamic_Bzero$SSB_nofishing}), as \code{r4ss::SSplotDynamicB0()}, with the static (equilibrium)
+#' B0 and, optionally, the B0 of reference years and the target.
+#'
+#' @param ss3rep SS3 report (\code{r4ss::SS_output()})
+#' @param ref reference year(s) for B0 (mean dynamic B0 over the years), or \code{NULL}
+#' @param btgt target as a fraction of B0 to draw (dynamic and reference), or \code{NULL}
+#' @param ci confidence level of the SSB interval (0 for none)
+#' @param text if \code{FALSE}, no title
+#' @return ggplot
+#' @examples
+#' data(ss3phk)
+#' ss3plot_dynb0(ss3phk)
+#' ss3plot_dynb0(ss3phk, ref = 1966:1975, btgt = 0.4)
+#' @seealso \code{\link{ss3stk}()} (\code{dynB0 =})
+#' @export
+ss3plot_dynb0 <- function(ss3rep, ref = NULL, btgt = NULL, ci = 0.95, text = TRUE){
+  db <- .dyn_b0(ss3rep)
+  mle <- .ss3_ts_mle(ss3rep, NULL)$mle
+  se <- .se_log(ss3rep, mle$year)
+  d <- merge(data.table(year = mle$year, SSB = mle$SSB), db, by = "year")
+  sel <- if(!is.null(se$SSB)) as.numeric(se$SSB)[match(d$year, as.numeric(dimnames(se$SSB)$year))] else NA_real_
+  z <- stats::qnorm(1 - (1 - ci)/2)
+  d[, `:=`(lo = SSB*exp(-z*sel), hi = SSB*exp(z*sel))]
+  b0s <- c(ss3stk(ss3rep)@refpts["B0"])
+  l <- rbind(d[, .(year, value = SSB, what = "with fishing")], d[, .(year, value = B0, what = "without fishing (dynamic B0)")])
+  cols <- c("with fishing" = "red", "without fishing (dynamic B0)" = "blue")
+  if(!is.null(btgt)){
+    l <- rbind(l, d[, .(year, value = btgt*B0, what = paste0("dynamic B", round(100*btgt)))])
+    cols[paste0("dynamic B", round(100*btgt))] <- "steelblue1"
+  }
+  p <- ggplot2::ggplot(l, ggplot2::aes(year, value, colour = what))
+  if(ci > 0 && any(is.finite(d$lo)))
+    p <- p + ggplot2::geom_ribbon(data = d, ggplot2::aes(year, ymin = lo, ymax = hi), inherit.aes = FALSE,
+                                  fill = "red", alpha = 0.15)
+  p <- p + ggplot2::geom_line(linewidth = 0.8) +
+    ggplot2::geom_hline(yintercept = b0s, linetype = "dashed", colour = "grey30") +
+    ggplot2::annotate("text", x = min(d$year), y = b0s, label = "static B0", vjust = -0.4, hjust = 0, size = 3,
+                      colour = "grey30")
+  if(!is.null(ref)){
+    yy <- as.numeric(ref); B0r <- mean(db$B0[match(yy, db$year)])
+    lab <- paste0("B0 ", if(length(yy) > 1) paste(range(yy), collapse = "-") else yy)
+    p <- p + ggplot2::geom_hline(yintercept = c(B0r, if(!is.null(btgt)) btgt*B0r), linetype = c("dotted", "dotdash")[
+      seq_len(1 + !is.null(btgt))], colour = "darkgreen") +
+      ggplot2::annotate("text", x = min(d$year), y = c(B0r, if(!is.null(btgt)) btgt*B0r),
+                        label = c(lab, if(!is.null(btgt)) paste0("B", round(100*btgt), " (", lab, ")")),
+                        vjust = -0.4, hjust = 0, size = 3, colour = "darkgreen")
+  }
+  p <- p + ggplot2::scale_colour_manual(values = cols, name = NULL) +
+    ggplot2::scale_y_continuous(limits = c(0, NA), expand = ggplot2::expansion(c(0, 0.05))) +
+    ggplot2::labs(x = "Year", y = paste0("SSB (", ss3rep$SpawnOutputUnits %||% "biomass", ")")) +
+    ggplot2::theme_bw() + ggplot2::theme(legend.position = "bottom")
+  if(text) p <- p + ggplot2::ggtitle("Dynamic B0: SSB with and without fishing")
+  p
+}

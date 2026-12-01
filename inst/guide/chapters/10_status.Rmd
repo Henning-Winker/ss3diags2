@@ -69,6 +69,13 @@ points are unchanged, and Blim and Bpa given as fractions follow the same B0. Th
 SS3 output without SE, so the uncertainty of the ratios is that of SSB. The labels show the choice (`dB40` for
 the annual denominator, `B40[1985-1990]` for a reference period).
 
+`ss3plot_dynb0()` shows the two SSB series behind the ratio, as `r4ss::SSplotDynamicB0()`: SSB with fishing (and
+its CI) and without fishing (the dynamic B0), with the static B0 and optionally a reference period and target:
+
+```{r stat-dynb0-plot, fig.height = 4.5, fig.width = 9}
+ss3plot_dynb0(ss3phk, ref = 1966:1975, btgt = 0.4)
+```
+
 ```{r stat-dynb0, fig.height = 4, fig.width = 9}
 dyn <- FLCore::FLStocks(static = ss3stk(ss3phk), dynamic = ss3stk(ss3phk, dynB0 = "annual"),
                         `B0 1966-1975` = ss3stk(ss3phk, dynB0 = 1966:1975))

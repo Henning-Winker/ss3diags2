@@ -27,7 +27,7 @@
 | OSA residual tests | `ss3_osatest()`, `ss3plot_resid(test = TRUE)` |
 | Model scorecard | `ss3_scorecard()`, `ss3plot_scorecard()` |
 | Ensemble forecasts and advice | `ss3_fwdensemble()`, `ss3_fwdrisk()`, `ss3_catchopts()`, `ss3_k2sm()` |
-| Status | `ss3stk()` (also with dynamic B0, `dynB0 =`), `ss3mvln()`, `ss3_flqs()`, `ss3plot_flqs()`, `ss3plot()`, `ss3plot_trj()`, `ss3plot_kobe()` |
+| Status | `ss3stk()` (also with dynamic B0, `dynB0 =`; `ss3plot_dynb0()`), `ss3mvln()`, `ss3_flqs()`, `ss3plot_flqs()`, `ss3plot()`, `ss3plot_trj()`, `ss3plot_kobe()` |
 | Production | `ss3_eqcurve()`, `ss3_spm()`, `ss3plot_production()` |
 | Structure | `ss3_sel()`, `ss3plot_sel()`, `ss3_byarea()`, `ss3plot_byarea()`, `ss3plot_sr()` |
 | F and impact | `ss3_fa()`, `ss3plot_fa()`, `ss3_partialF()`, `ss3plot_partialF()`, `ss3_impact()`, `ss3plot_impact()` |
