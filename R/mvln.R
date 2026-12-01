@@ -134,6 +134,12 @@
 #'   \code{"kill_bio"}/\code{"dead_bio"}, \code{"ret_bio"}); forecast catch from \code{ForeCatch_}
 #' @param seed random seed
 #' @param virgin (\code{"annual"} only) B/B0 relative to virgin rather than unfished SSB
+#' @param dynB0 dynamic B0 reference points from \code{ss3rep$Dynamic_Bzero$SSB_nofishing} (stocks with large changes
+#'   in productivity): \code{NULL} (default, the static SS3 B0), \code{"annual"} (B/Btgt and B/B0 relative to the
+#'   dynamic B0 of each year) or reference year(s) (B0 = dynamic B0 of that year, or the mean over the years given);
+#'   see \code{\link{ss3stk}()}
+#' @param btgt with \code{dynB0}: biomass target as a fraction of B0 (default the SS3 \code{btarg}, else the static
+#'   Btgt/B0, e.g. SSBmsy/B0)
 #' @return list of class \code{ss3mvln}: \code{flqs} (FLQuants with the draws as iterations: SSB, F, Rec, Catch,
 #'   B/Btgt, F/Ftgt, B/B0, Catch/MSY; plot with \code{\link{ss3plot_flqs}()}), \code{kb} (data.table: year, type, iter, stock = B/Btgt, harvest = F/Ftgt, F,
 #'   SSB, Recr, Catch), \code{mle} (the same at the MLE), \code{refpts} (FLPar at the MLE: Ftgt, Btgt, MSY, B0, R0),
@@ -157,7 +163,8 @@
 #' mva <- ss3mvln(ss3sma, mc = 200, method = "annual")   # delta-MVLN by year, as ss3diags::SSdeltaMVLN()
 #' @export
 ss3mvln <- function(ss3rep, mc = 1000, method = c("joint", "annual"), Fref = NULL, years = NULL, fwd = FALSE,
-                    catch = c("Exp", "Obs", "kill_bio", "dead_bio", "ret_bio"), seed = 123, virgin = FALSE){
+                    catch = c("Exp", "Obs", "kill_bio", "dead_bio", "ret_bio"), seed = 123, virgin = FALSE,
+                    dynB0 = NULL, btgt = NULL){
   method <- match.arg(method); catch <- match.arg(catch)
   if(catch == "dead_bio") catch <- "kill_bio"
   ss3rep$endyr <- .endyr(ss3rep)
@@ -168,6 +175,7 @@ ss3mvln <- function(ss3rep, mc = 1000, method = c("joint", "annual"), Fref = NUL
     out <- .mvln_annual(ss3rep, Fref = Fref, years = years, mc = mc, forecast = fwd, virgin = virgin,
                         catch = catch, seed = seed)
     out$method <- "annual"
+    if(!is.null(dynB0)) out <- .add_flqs(.apply_dynb0(out, ss3rep, dynB0, btgt))
     return(out)
   }
   j <- .mvln_joint(ss3rep, Fref = Fref, years = years, mc = mc, forecast = fwd, catch = catch, seed = seed)
@@ -176,10 +184,12 @@ ss3mvln <- function(ss3rep, mc = 1000, method = c("joint", "annual"), Fref = NUL
   rpi <- if(!is.null(j$rp)) FLCore::FLPar(array(t(as.matrix(j$rp[, .(Ftgt, Btgt, MSY, B0, R0)])), dim = c(5, mc),
                                                 dimnames = list(params = c("Ftgt", "Btgt", "MSY", "B0", "R0"),
                                                                 iter = seq_len(mc)))) else NULL
-  .add_flqs(structure(list(kb = j$kb, mle = j$mle, refpts = rp(j$rp.mle), refpts.iter = rpi,
+  out <- structure(list(kb = j$kb, mle = j$mle, refpts = rp(j$rp.mle), refpts.iter = rpi,
                  basis = list(B = b$Bref, F = b$Fref, C = b$Cref, bbasis = b$bbasis, fbasis = b$fbasis, Btgtref = b$bref,
                               ssbunits = ss3rep$SpawnOutputUnits %||% "biomass"),
-                 method = "joint"), class = "ss3mvln"))
+                 method = "joint"), class = "ss3mvln")
+  if(!is.null(dynB0)) out <- .apply_dynb0(out, ss3rep, dynB0, btgt)
+  .add_flqs(out)
 }
 
 #' @export
@@ -297,9 +307,18 @@ print.ss3mvln <- function(x, ...){
 #'   \code{rpbase}), or absolute values (> 1, e.g. tonnes)
 #' @param rpbase reference of fractional \code{blim} and \code{bpa}: \code{"Btgt"} (default) or \code{"B0"} (e.g.
 #'   \code{blim = 0.1, rpbase = "B0"} for Blim = 10% B0)
+#' @param dynB0 dynamic B0 reference points for stocks with large changes in productivity, from the SS3 dynamic B0
+#'   (\code{ss3rep$Dynamic_Bzero$SSB_nofishing}: the stock projected with the estimated recruitment deviations and no
+#'   fishing). \code{NULL} (default): the static SS3 B0. \code{"annual"}: the denominator changes by year, B/Btgt =
+#'   SSB(y)/(btgt x B0dyn(y)) and B/B0 = SSB(y)/B0dyn(y); B0 and Btgt in \code{@@refpts} are those of the end year.
+#'   Reference year(s), e.g. \code{1990} or \code{1985:1990}: B0 = dynamic B0 of that year (mean over the years),
+#'   Btgt = btgt x B0, a static reference used by all functions. Blim and Bpa given as fractions follow the same B0. The
+#'   dynamic B0 has no SE: the uncertainty of the ratios is that of SSB. The target fraction is \code{btgt}
+#'   (default the SS3 \code{btarg}, else the static Btgt/B0, e.g. SSBmsy/B0); F reference points are unchanged
 #' @param name stock name
 #' @param source \code{"auto"}, \code{"derived"} or \code{"timeseries"} (MLE only)
-#' @param btgt biomass target as a fraction of B0 for \code{source = "timeseries"} (default the SS3 \code{btarg})
+#' @param btgt biomass target as a fraction of B0 for \code{source = "timeseries"} and \code{dynB0} (default the SS3
+#'   \code{btarg})
 #' @param years years to include (default the model years, plus the next year with \code{fwd = TRUE}); e.g.
 #'   \code{startyr:2029} for the SS3 forecast years of a forecast run
 #' @param area for area-structured models: return \code{FLStocks} with the stock (as \code{output = "mle"}) and one
@@ -320,11 +339,14 @@ print.ss3mvln <- function(x, ...){
 #' pra <- readRDS(system.file("extdata", "pra.27.3a4a", "pra.27.3a4a.rds", package = "ss3diags2"))
 #' sa <- ss3stk(pra, area = TRUE)                            # stock and areas
 #' ss3plot_trj(sa)
+#' # dynamic B0: denominator by year, or B0 of a reference year
+#' ss3plot_trj(FLCore::FLStocks(static = ss3stk(ss3sma), dynamic = ss3stk(ss3sma, dynB0 = "annual"),
+#'             `B0 1990` = ss3stk(ss3sma, dynB0 = 1990)), type = c("SSB", "B/Btgt", "B/B0"))
 #' @export
 ss3stk <- function(x, output = NULL, iters = 1000, method = c("joint", "annual"), rel = FALSE, thin = 1, Fref = NULL,
                    fwd = FALSE, catch = c("Exp", "Obs", "kill_bio", "dead_bio", "ret_bio"), blim = NULL,
                    bpa = NULL, name = "ss3", source = c("auto", "derived", "timeseries"), btgt = NULL, area = FALSE,
-                   years = NULL, rpbase = c("Btgt", "B0")){
+                   years = NULL, rpbase = c("Btgt", "B0"), dynB0 = NULL){
   rpbase <- match.arg(rpbase)
   method <- match.arg(method); catch <- match.arg(catch); source <- match.arg(source)
   if(area){
@@ -345,7 +367,7 @@ ss3stk <- function(x, output = NULL, iters = 1000, method = c("joint", "annual")
       if(source == "timeseries"){
         message("derived quantities not available: trajectories from the time series; refpts B0, R0",
                 if(isTRUE((btgt %||% ss3rep$btarg %||% -1) > 0)) " and Btgt" else "")
-        mv <- .ss3_ts_mle(ss3rep, btgt); mv$method <- "timeseries"
+        mv <- .ss3_ts_mle(ss3rep, if(is.null(dynB0)) btgt else NULL); mv$method <- "timeseries"
       } else {
         j <- .mvln_joint(ss3rep, Fref = Fref, years = years, mc = 0, forecast = fwd, catch = catch)
         mv <- list(mle = j$mle, refpts = FLCore::FLPar(Ftgt = j$rp.mle$Ftgt, Btgt = j$rp.mle$Btgt, MSY = j$rp.mle$MSY,
@@ -354,7 +376,12 @@ ss3stk <- function(x, output = NULL, iters = 1000, method = c("joint", "annual")
                                 Btgtref = j$b$bref, ssbunits = ss3rep$SpawnOutputUnits %||% "biomass"), method = "mle")
         se <- .se_log(ss3rep, mv$mle$year)
       }
-    } else mv <- ss3mvln(ss3rep, mc = iters, method = method, Fref = Fref, years = years, fwd = fwd, catch = catch)
+      if(!is.null(dynB0)){
+        mv <- .apply_dynb0(mv, ss3rep, dynB0, btgt)
+        if(!is.null(se)) se$stock <- se$SSB                # dynamic B0 has no SE: B/Btgt as uncertain as SSB
+      }
+    } else mv <- ss3mvln(ss3rep, mc = iters, method = method, Fref = Fref, years = years, fwd = fwd, catch = catch,
+                         dynB0 = dynB0, btgt = btgt)
   }
   output <- match.arg(output, c("mle", "iters"))
   if(output == "iters" && is.null(mv$kb)) stop("no draws in this ss3mvln object", call. = FALSE)
@@ -386,10 +413,12 @@ ss3stk <- function(x, output = NULL, iters = 1000, method = c("joint", "annual")
   attr(out, "basis") <- mv$basis
   attr(out, "endyr") <- if(!is.null(ss3rep)) ss3rep$endyr else if("type" %in% names(mv$mle))
     max(mv$mle$year[mv$mle$type == "fit"]) else NULL
-  if(output == "iters"){
-    attr(out, "mle") <- mv$mle
-    if(identical(mv$method, "annual"))       # SSdeltaMVLN: SSB and F draws marginal, keep the joint B/F ratios
-      attr(out, "status") <- FLCore::FLQuants(stock = mk("stock", ""), harvest = mk("harvest", ""))
+  if(output == "iters") attr(out, "mle") <- mv$mle
+  if((output == "iters" && identical(mv$method, "annual")) || "depl" %in% names(d)){
+    # SSdeltaMVLN: SSB and F draws marginal, keep the joint B/F ratios; dynamic B0: year-specific B/Btgt and B/B0
+    st <- list(stock = mk("stock", ""), harvest = mk("harvest", ""))
+    if("depl" %in% names(d)) st$depl <- mk("depl", "")
+    attr(out, "status") <- FLCore::FLQuants(st)
   }
   if(!is.null(se)) attr(out, "se.log") <- se
   if(!is.null(ss3rep)) attr(out, "eqcurve") <- tryCatch(ss3_eqcurve(ss3rep), error = function(e) NULL)
@@ -448,12 +477,12 @@ ss3_flqs <- function(x, quants = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftgt
   all <- list(SSB = B, F = F, Rec = R, Catch = C,
               `B/Btgt` = if(!is.null(st)) st$stock else rq(B, "Btgt"),
               `F/Ftgt` = if(!is.null(st)) st$harvest else rq(F, "Ftgt"),
-              `B/B0` = rq(B, "B0"), `Catch/MSY` = rq(C, "MSY"))
+              `B/B0` = if(!is.null(st$depl)) st$depl else rq(B, "B0"), `Catch/MSY` = rq(C, "MSY"))
   bad <- setdiff(quants, names(all)); if(length(bad)) stop("unknown quants: ", paste(bad, collapse = ", "), call. = FALSE)
   FLCore::FLQuants(all[quants])
 }
 
-utils::globalVariables(c("Ftgt", "Btgt", "MSY", "B0", "R0"))
+utils::globalVariables(c("Ftgt", "Btgt", "MSY", "B0", "R0", "Era", "SSB_nofishing", "Yr", "depl"))
 
 #' Simplified FLStock (age "1") from a long table
 #'
@@ -542,7 +571,7 @@ utils::globalVariables(c("Ftgt", "Btgt", "MSY", "B0", "R0"))
   q <- list(SSB = mk("SSB", x$basis$ssbunits %||% "NA"), F = mk("F", "f"), Rec = mk("Recr", "1000"),
             Catch = mk("Catch", "t"), `B/Btgt` = mk("stock", ""), `F/Ftgt` = mk("harvest", ""))
   b0 <- c(x$refpts["B0"]); msy <- c(x$refpts["MSY"])
-  if(is.finite(b0) && b0 > 0) q$`B/B0` <- q$SSB/b0
+  if("depl" %in% names(kb)) q$`B/B0` <- mk("depl", "") else if(is.finite(b0) && b0 > 0) q$`B/B0` <- q$SSB/b0
   if(is.finite(msy) && msy > 0) q$`Catch/MSY` <- q$Catch/msy
   x$flqs <- FLCore::FLQuants(q)
   attr(x$flqs, "basis") <- x$basis
@@ -609,4 +638,66 @@ ss3plot_flqs <- function(x, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), worms = 0, c
     ggplot2::facet_wrap(~ quant, scales = "free_y", ncol = ncol, labeller = ggplot2::as_labeller(lab)) +
     ggplot2::expand_limits(y = 0) + ggplot2::labs(x = "Year", y = NULL) + scale_x_year() + theme_ss3()
   })(), text)
+}
+
+#' Dynamic B0 by year
+#'
+#' Unfished SSB by year from \code{ss3rep$Dynamic_Bzero$SSB_nofishing} (SS3 dynamic B0: the stock projected with the
+#' estimated recruitment deviations and no fishing)
+#'
+#' @param ss3rep SS3 report (\code{r4ss::SS_output()})
+#' @return data.table year, B0
+#' @noRd
+.dyn_b0 <- function(ss3rep){
+  d <- ss3rep$Dynamic_Bzero
+  if(is.null(d) || !"SSB_nofishing" %in% names(d))
+    stop("dynamic B0 needs Dynamic_Bzero$SSB_nofishing in the report (SS3 >= 3.30; r4ss::SS_output())", call. = FALSE)
+  d <- as.data.table(d)[!Era %in% "VIRG"]
+  d[, .(B0 = mean(as.numeric(SSB_nofishing), na.rm = TRUE)), by = .(year = as.numeric(Yr))]
+}
+
+#' Rescale stock status to a dynamic B0
+#'
+#' Replaces B/Btgt (and B/B0) by ratios to the dynamic B0: \code{dynB0 = "annual"}: Btgt(y) = btgt x B0dyn(y) in
+#' every year; numeric years: Btgt = btgt x mean B0dyn over these years (static reference). The dynamic B0 is a
+#' deterministic SS3 output (no SE), so the uncertainty of the ratios is that of SSB.
+#'
+#' @param mv list with mle (and kb) data.tables, refpts (and refpts.iter) and basis
+#' @param ss3rep SS3 report
+#' @param dynB0 \code{"annual"} or reference year(s)
+#' @param btgt target as fraction of B0 (default SS3 btarg, else the static Btgt/B0)
+#' @return mv with stock (B/Btgt) and depl (B/B0) rescaled, B0 and Btgt in the reference points and the basis label
+#' @noRd
+.apply_dynb0 <- function(mv, ss3rep, dynB0, btgt = NULL){
+  db <- .dyn_b0(ss3rep)
+  rp <- mv$refpts
+  if(is.null(btgt)) btgt <- if(isTRUE(ss3rep$btarg > 0 && ss3rep$btarg < 1)) ss3rep$btarg else
+    as.numeric(rp["Btgt"])/as.numeric(rp["B0"])
+  if(!(is.finite(btgt) && btgt > 0)) stop("give btgt (target as a fraction of B0) for dynamic B0", call. = FALSE)
+  if(is.character(dynB0)){
+    dynB0 <- match.arg(dynB0, "annual")
+    b0y <- function(y){ v <- db$B0[match(y, db$year)]; ifelse(is.finite(v), v, db$B0[nrow(db)]) }  # beyond: last year
+    ey <- attr(mv, "endyr") %||% ss3rep$endyr
+    B0ref <- b0y(ey); lab <- paste0("dB", round(100*btgt))
+    note <- paste0("dynamic B0 by year (refpts: B0 and Btgt of ", ey, ")")
+  } else {
+    yy <- as.numeric(dynB0)
+    if(!all(yy %in% db$year)) stop("dynB0 years not in Dynamic_Bzero: ", paste(setdiff(yy, db$year), collapse = ", "),
+                                   call. = FALSE)
+    B0ref <- mean(db$B0[match(yy, db$year)])
+    b0y <- function(y) rep(B0ref, length(y))
+    lab <- paste0("B", round(100*btgt), "[", if(length(yy) > 1) paste(range(yy), collapse = "-") else yy, "]")
+    note <- paste0("dynamic B0 of ", if(length(yy) > 1) paste(range(yy), collapse = "-") else yy)
+  }
+  fix <- function(d){
+    if(is.null(d) || !nrow(d)) return(d)
+    d <- copy(d); b0 <- b0y(d$year)
+    d[, `:=`(stock = SSB/(btgt*b0), depl = SSB/b0)]
+    d[]
+  }
+  mv$mle <- fix(mv$mle); mv$kb <- fix(mv$kb)
+  rp["B0"] <- B0ref; rp["Btgt"] <- btgt*B0ref; mv$refpts <- rp
+  if(!is.null(mv$refpts.iter)){ mv$refpts.iter["B0", ] <- B0ref; mv$refpts.iter["Btgt", ] <- btgt*B0ref }
+  mv$basis$B <- lab; mv$basis$bbasis <- note; mv$basis$Btgtref <- btgt; mv$basis$dynB0 <- dynB0
+  mv
 }

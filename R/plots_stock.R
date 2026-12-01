@@ -73,7 +73,8 @@
       m <- rbindlist(list(mle[, .(year, quant = "SSB", data = SSB)], mle[, .(year, quant = "F", data = F)],
                           mle[, .(year, quant = "Rec", data = Recr)], mle[, .(year, quant = "Catch", data = Catch)],
                           mle[, .(year, quant = "B/Btgt", data = stock)], mle[, .(year, quant = "F/Ftgt", data = harvest)],
-                          mle[, .(year, quant = "B/B0", data = SSB/b0)], mle[, .(year, quant = "Catch/MSY", data = Catch/msy)]))
+                          mle[, .(year, quant = "B/B0", data = if("depl" %in% names(mle)) depl else SSB/b0)],
+                          mle[, .(year, quant = "Catch/MSY", data = Catch/msy)]))
       s[m, est := i.data, on = .(year, quant)]
     }
     return(s)
