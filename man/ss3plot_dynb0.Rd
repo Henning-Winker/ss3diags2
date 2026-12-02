@@ -22,8 +22,9 @@ ggplot
 }
 \description{
 SSB with fishing (with its CI) and the SS3 dynamic B0, the SSB projected with the estimated recruitment deviations
-and no fishing (\code{Dynamic_Bzero$SSB_nofishing}), as \code{r4ss::SSplotDynamicB0()}, with the static (equilibrium)
-B0 and, optionally, the B0 of reference years and the target.
+and no fishing (\code{Dynamic_Bzero$SSB_nofishing}), as \code{r4ss::SSplotDynamicB0()}, with the static B0 (the SS3
+unfished SSB of the benchmark biology, \code{SSB_unfished}), the virgin SSB where it differs (the start of the
+dynamic B0; e.g. with time-varying weights or maturity) and, optionally, the B0 of reference years and the target.
 }
 \examples{
 data(ss3phk)

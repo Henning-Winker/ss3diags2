@@ -482,7 +482,7 @@ ss3_flqs <- function(x, quants = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftgt
   FLCore::FLQuants(all[quants])
 }
 
-utils::globalVariables(c("Ftgt", "Btgt", "MSY", "B0", "R0", "Era", "SSB_nofishing", "Yr", "depl"))
+utils::globalVariables(c("Ftgt", "Btgt", "MSY", "B0", "R0", "Era", "SSB_nofishing", "Yr", "depl", "y"))
 
 #' Simplified FLStock (age "1") from a long table
 #'
@@ -705,8 +705,9 @@ ss3plot_flqs <- function(x, probs = c(0.05, 0.25, 0.5, 0.75, 0.95), worms = 0, c
 #' Plot SSB with and without fishing (dynamic B0)
 #'
 #' SSB with fishing (with its CI) and the SS3 dynamic B0, the SSB projected with the estimated recruitment deviations
-#' and no fishing (\code{Dynamic_Bzero$SSB_nofishing}), as \code{r4ss::SSplotDynamicB0()}, with the static (equilibrium)
-#' B0 and, optionally, the B0 of reference years and the target.
+#' and no fishing (\code{Dynamic_Bzero$SSB_nofishing}), as \code{r4ss::SSplotDynamicB0()}, with the static B0 (the SS3
+#' unfished SSB of the benchmark biology, \code{SSB_unfished}), the virgin SSB where it differs (the start of the
+#' dynamic B0; e.g. with time-varying weights or maturity) and, optionally, the B0 of reference years and the target.
 #'
 #' @param ss3rep SS3 report (\code{r4ss::SS_output()})
 #' @param ref reference year(s) for B0 (mean dynamic B0 over the years), or \code{NULL}
@@ -739,9 +740,14 @@ ss3plot_dynb0 <- function(ss3rep, ref = NULL, btgt = NULL, ci = 0.95, text = TRU
   if(ci > 0 && any(is.finite(d$lo)))
     p <- p + ggplot2::geom_ribbon(data = d, ggplot2::aes(year, ymin = lo, ymax = hi), inherit.aes = FALSE,
                                   fill = "red", alpha = 0.15)
+  # static B0 (SSB_unfished of the benchmark biology) and, where it differs, the virgin SSB the dynamic B0 starts from
+  b0v <- ss3rep$derived_quants[match("SSB_Virgin", ss3rep$derived_quants$Label), "Value"]
+  hl <- data.frame(y = b0s, lab = "static B0 (benchmark)", lt = "dashed")
+  if(length(b0v) && is.finite(b0v) && abs(b0v/b0s - 1) > 0.01)
+    hl <- rbind(hl, data.frame(y = b0v, lab = "virgin B0", lt = "dotted"))
   p <- p + ggplot2::geom_line(linewidth = 0.8) +
-    ggplot2::geom_hline(yintercept = b0s, linetype = "dashed", colour = "grey30") +
-    ggplot2::annotate("text", x = min(d$year), y = b0s, label = "static B0", vjust = -0.4, hjust = 0, size = 3,
+    ggplot2::geom_hline(data = hl, ggplot2::aes(yintercept = y), linetype = hl$lt, colour = "grey30") +
+    ggplot2::annotate("text", x = min(d$year), y = hl$y, label = hl$lab, vjust = -0.4, hjust = 0, size = 3,
                       colour = "grey30")
   if(!is.null(ref)){
     yy <- as.numeric(ref); B0r <- mean(db$B0[match(yy, db$year)])
