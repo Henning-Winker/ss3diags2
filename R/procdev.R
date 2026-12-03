@@ -8,7 +8,7 @@ utils::globalVariables(c("Yr", "Era", "Seas", "SpawnBio", "Bio_smry", "value", "
                          "anom", "age", "wt", "iter", "d", "lag", "r", "neff", "p.adj", "variable", "regime",
                          "P.shift", "lci", "uci", "median", "lo", "hi", "start", "end", "Parm_StDev", "Value",
                          "Label", "fleet", "Sex", "base", "crit", "n", "m", "statistic", "SSB", "yield", "xmin",
-                         "xmax", "ymin", "ymax", "B", "SP", "catch", "C", "EB", "note", "sex"))
+                         "xmax", "ymin", "ymax", "B", "SP", "catch", "C", "EB", "note", "sex", "sig"))
 
 # STARS core (as JARA2 R/stars.R; keep in step with a shared JABBA3 core once that exists) ---------------------
 
@@ -483,6 +483,14 @@ ss3_procdecomp <- function(procdev, tvdevs, rec.lag = max(0, attr(procdev, "amat
 
 # Plots ---------------------------------------------------------------------------------------------------------
 
+#' Axis labels with k / M / B suffixes
+#' @noRd
+.lab_short <- function(x) vapply(x, function(v){
+  if(!is.finite(v)) return(NA_character_); a <- abs(v)
+  if(a >= 1e9) paste0(signif(v/1e9, 3), "B") else if(a >= 1e6) paste0(signif(v/1e6, 3), "M") else
+    if(a >= 1e3) paste0(signif(v/1e3, 3), "k") else format(signif(v, 3))
+}, "")
+
 #' Plot surplus-production anomalies: realised SP against the SS3 equilibrium curve, and d(t) over time
 #'
 #' @param x \code{ss3_procdev()} object
@@ -502,6 +510,7 @@ ss3plot_procdev <- function(x, ss3rep){
     ggplot2::geom_path(data = dt, ggplot2::aes(B, SP), colour = "grey50", na.rm = TRUE) +
     ggplot2::geom_point(data = dt, ggplot2::aes(B, SP, colour = year), size = 1.4, na.rm = TRUE) +
     ggplot2::scale_colour_viridis_c(name = NULL) +
+    ggplot2::scale_x_continuous(labels = .lab_short) + ggplot2::scale_y_continuous(labels = .lab_short) +
     ggplot2::labs(x = "SSB", y = "Surplus production", subtitle = "Realised SP (points), SS3 equilibrium (line)") +
     theme_ss3(legend.position = "right")
   p2 <- ggplot2::ggplot(dt, ggplot2::aes(year, d)) +
@@ -572,12 +581,13 @@ ss3plot_lagscan <- function(x, mark = NULL){
   ls <- copy(x$lagscan)
   if(is.null(ls) || !nrow(ls)) stop("no covariate scan in x", call. = FALSE)
   ls[, crit := vapply(neff, function(ne){ tc <- stats::qt(0.975, ne - 2); tc/sqrt(ne - 2 + tc^2) }, 0)]
+  ls[, sig := factor(ifelse(p.adj < 0.05, "Holm p < 0.05", "Holm p >= 0.05"), levels = c("Holm p >= 0.05", "Holm p < 0.05"))]
   ggplot2::ggplot(ls, ggplot2::aes(lag, r)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey50") +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = -crit, ymax = crit), fill = "grey85") +
     (if(!is.null(mark)) ggplot2::geom_vline(xintercept = mark, linetype = 2, colour = "red")) +
-    ggplot2::geom_line() + ggplot2::geom_point(ggplot2::aes(shape = p.adj < 0.05), size = 2) +
-    ggplot2::scale_shape_manual(values = c(`FALSE` = 1, `TRUE` = 16), name = "Holm p < 0.05", drop = FALSE) +
+    ggplot2::geom_line() + ggplot2::geom_point(ggplot2::aes(shape = sig), size = 2) +
+    ggplot2::scale_shape_manual(values = c(`Holm p >= 0.05` = 1, `Holm p < 0.05` = 16), name = NULL, drop = FALSE) +
     ggplot2::facet_wrap(~variable) +
     ggplot2::labs(x = "Lag (years)", y = "Correlation", subtitle = "Grey band: 95% limits on the effective n") +
     theme_ss3()
