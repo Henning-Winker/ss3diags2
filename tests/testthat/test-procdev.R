@@ -28,3 +28,24 @@ test_that("SSB in numbers is refused", {
   expect_error(ss3_procdev(e$ss3sma), "numbers")
   expect_true("Recruitment deviation" %in% ss3_tvdevs(e$ss3sma)$component)
 })
+
+test_that("covariate effect recovers a known slope and corrects for shrinkage", {
+  set.seed(3)
+  n <- 50; z <- as.numeric(scale(arima.sim(list(ar = 0.4), n))); sR <- 0.6
+  eps <- 0.3*z + rnorm(n, 0, 0.3)
+  se <- rep(c(0.45, 0.25, 0.45), c(10, 30, 10)); lam <- 1 - se^2/sR^2
+  s2 <- se^2/lam                                      # data error behind each penalised estimate
+  est <- lam*(eps + rnorm(n, 0, sqrt(s2)))
+  x <- data.frame(year = 1971:2020, component = "Recruitment deviation", value = est, se = se, type = "Main")
+  env <- data.frame(year = 1971:2020, z = z)
+  e0 <- ss3_coveffect(x, env, sigmaR = sR, shrink = FALSE, method = "draws", ndraws = 400)
+  e1 <- ss3_coveffect(x, env, sigmaR = sR, method = "draws", ndraws = 400)
+  em <- ss3_coveffect(x, env, sigmaR = sR)
+  expect_s3_class(e1, "ss3coveffect")
+  expect_gt(e1$pars[parameter == "beta", estimate], e0$naive[["beta"]])        # shrinkage undone
+  expect_true(e1$pars[parameter == "beta", lci] < 0.3*sd(z)/sd(z) & e1$pars[parameter == "beta", uci] > 0.25)
+  expect_lt(abs(em$pars[parameter == "beta", estimate] - e1$pars[parameter == "beta", estimate]), 0.1)
+  expect_s3_class(ss3plot_coveffect(e1, truth = 0.3), "ggplot")
+  expect_s3_class(ss3plot_coveffect(em, truth = 0.3), "ggplot")
+  expect_true(em$pars[parameter == "beta", lci] < 0.3 & em$pars[parameter == "beta", uci] > 0.3)
+})

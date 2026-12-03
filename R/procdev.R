@@ -205,7 +205,7 @@ ss3_procdev <- function(ss3rep, stk = NULL, eq = NULL, endyr = FALSE){
 #' @param ss3rep SS3 report (\code{r4ss::SS_output()})
 #' @param wtfleet weight-at-age fleet (0 = population at the start of the year, -2 = fecundity, 1.. = fleets)
 #' @param ages ages for the M and weight-at-age summaries (default: 1 to the age before the plus group)
-#' @return data.table year, component, value, se, type; attributes wtanom and tvsel
+#' @return data.table year, component, value, se, type; attributes wtanom, tvsel and sigmaR (input sigma R)
 #' @keywords internal
 #' @export
 ss3_tvdevs <- function(ss3rep, wtfleet = 0, ages = NULL){
@@ -260,7 +260,8 @@ ss3_tvdevs <- function(ss3rep, wtfleet = 0, ages = NULL){
     }
   }
   res <- rbindlist(out, use.names = TRUE)
-  structure(res, wtanom = wtanom, tvsel = tv$selectivity, class = c("ss3tvdevs", class(res)))
+  sr <- ss3rep$sigma_R_in %||% NA_real_
+  structure(res, wtanom = wtanom, tvsel = tv$selectivity, sigmaR = sr, class = c("ss3tvdevs", class(res)))
 }
 
 # Series helper -------------------------------------------------------------------------------------------------
