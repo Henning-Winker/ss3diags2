@@ -16,6 +16,8 @@ test_that("surplus-production anomalies and time-varying components of the herri
   expect_equal(attr(pd, "amat"), 2L)
   tv <- ss3_tvdevs(her)
   expect_true(all(c("Recruitment deviation", "Natural mortality", "Weight-at-age (year effect)") %in% tv$component))
+  sm <- ss3_stars(tv, component = "Natural mortality", ndraws = 0, nsim = 10)
+  expect_equal(sm$series$median, tv[component == "Natural mortality"][order(year), value])
   dg <- ss3_procdiag(pd, years = c(1974, 2023), env = data.frame(year = 1960:2024, z = rnorm(65)), nsim = 50)
   expect_s3_class(dg, "ss3procdiag")
   expect_equal(nrow(ss3_procdecomp(pd, tv)), 3)

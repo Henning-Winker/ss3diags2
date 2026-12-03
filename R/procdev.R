@@ -117,7 +117,7 @@ utils::globalVariables(c("Yr", "Era", "Seas", "SpawnBio", "Bio_smry", "value", "
   if("Sex" %in% names(eg)) eg <- eg[Sex == 1]
   a <- .col(eg, c("int_Age", "Age_Beg", "Age"))
   mt <- if(all(c("Len_Mat", "Age_Mat") %in% names(eg))) abs(eg$Len_Mat)*abs(eg$Age_Mat) else .col(eg, "Mat*Fecund")
-  if(is.null(mt) || is.null(a)) return(NA_integer_)
+  if(is.null(mt) || is.null(a) || diff(range(mt, na.rm = TRUE)) < 1e-8) return(NA_integer_)   # e.g. -1 everywhere
   mt <- mt/max(mt, na.rm = TRUE)
   as.integer(a[which(mt >= 0.5)[1]])
 }
@@ -141,16 +141,18 @@ utils::globalVariables(c("Yr", "Era", "Seas", "SpawnBio", "Bio_smry", "value", "
 #' This is Eq. (1) of the process-error paper applied to SS3 output, so SS3 and JABBA3 deviations are on the same
 #' footing. The SS3 equilibrium uses the benchmark-year biology and selectivity, so d(t) contains everything that
 #' departs from it: recruitment, time-varying biology and selectivity. Time-varying selectivity is flagged
-#' (attribute \code{flags}), not corrected.
+#' (attribute \code{flags}), not corrected. By default the deviation of the end year is left out: it needs SSB at
+#' the start of the first forecast year, which SS3 computes with forecast-year biology (e.g. averaged weights).
 #'
 #' @param ss3rep SS3 report (\code{r4ss::SS_output()})
 #' @param stk optional FLStockR with iterations from \code{ss3stk(ss3rep, output = "iters")}: deviations per MVLN draw
 #' @param eq optional equilibrium curve (default \code{ss3_eqcurve(ss3rep)})
+#' @param endyr keep the deviation of the end year (default FALSE)
 #' @return data.table year, B, C, SP (realised surplus production), SPeq, d (and iter with \code{stk}); attributes
 #'   B0, Bmsy, MSY, amat (age at 50\% maturity) and flags
 #' @keywords internal
 #' @export
-ss3_procdev <- function(ss3rep, stk = NULL, eq = NULL){
+ss3_procdev <- function(ss3rep, stk = NULL, eq = NULL, endyr = FALSE){
   if(identical(ss3rep$SpawnOutputUnits, "numbers"))
     stop("SSB is spawning output in numbers: catch and SSB are not on the same scale, so surplus-production ",
          "deviations cannot be computed (use ss3_tvdevs() for the recruitment deviations)", call. = FALSE)
@@ -161,7 +163,7 @@ ss3_procdev <- function(ss3rep, stk = NULL, eq = NULL){
   one <- function(B, C, yrs){
     n <- length(B); Bn <- c(B[-1], NA); den <- B + speq(B) - C
     data.table(year = yrs, B = B, C = C, SP = Bn - B + C, SPeq = speq(B),
-               d = ifelse(den > 0, log(Bn) - log(den), NA_real_))[seq_len(n - 1)]
+               d = ifelse(den > 0, log(Bn) - log(pmax(den, 1e-12)), NA_real_))[seq_len(n - 1)]
   }
   if(is.null(stk)){
     ts <- .ts_annual(ss3rep)
@@ -174,6 +176,7 @@ ss3_procdev <- function(ss3rep, stk = NULL, eq = NULL){
     res <- rbindlist(lapply(seq_len(dim(Bq)[6]), function(i)
       one(c(Bq@.Data[1, , 1, 1, 1, i]), c(Cq@.Data[1, , 1, 1, 1, min(i, nc)]), yrs)[, iter := i]))
   }
+  if(!endyr) res <- res[year < .endyr(ss3rep)]
   tv <- .tvparms(ss3rep)
   flags <- c(time.varying.selectivity = length(tv$selectivity) > 0, time.varying.biology = length(tv$biology) > 0,
              wtatage = isTRUE(ss3rep$wtatage_switch), above.B0 = any(res$B > b0, na.rm = TRUE))
@@ -274,7 +277,7 @@ ss3_tvdevs <- function(ss3rep, wtfleet = 0, ages = NULL){
     cc <- unique(x$component)
     component <- component %||% cc[1]
     if(!component %in% cc) stop("component must be one of: ", paste(cc, collapse = ", "), call. = FALSE)
-    x <- x[component == (..component)]
+    comp <- component; x <- x[x$component == comp]
   }
   if(!is.null(years)) x <- x[year >= min(years) & year <= max(years)]
   x <- x[is.finite(value)]
@@ -394,9 +397,10 @@ ss3_procdiag <- function(x, component = NULL, years = NULL, env = NULL, maxlag =
     null <- vapply(seq_len(nsim), function(i){ e0 <- stats::rnorm(n); x0 <- cumsum(c(0, e0))[seq_len(n)]; slp(x0, e0) }, 0)
     slope <- slp(xs, e); slope.c <- slope - mean(null); P.slope <- mean(null <= slope)
   }
-  sdr <- if(nr > 1) stats::sd(e[reg == nr])/stats::sd(e[reg == 1]) else NA_real_
+  long <- which(tabulate(reg, nr) >= 3)                    # regimes of at least 3 years
+  sdr <- if(length(long) > 1) stats::sd(e[reg == max(long)])/stats::sd(e[reg == min(long)]) else NA_real_
   summ <- data.table(statistic = c("acf1 (raw)", "acf1 (regime means removed)",
-                                   "slope on lagged log state (DF-corrected)", "SD ratio last / first regime",
+                                   "slope on lagged log state (DF-corrected)", "SD ratio last / first regime (>= 3 years)",
                                    "number of STARS shifts"),
                      value = c(acf.raw, acf.reg, slope.c, sdr, nrow(st$shifts)),
                      note = c("> 0: persistent", "drops to ~0: step changes explain the persistence",
@@ -406,7 +410,8 @@ ss3_procdiag <- function(x, component = NULL, years = NULL, env = NULL, maxlag =
   lagscan <- NULL
   if(!is.null(env)){
     env <- as.data.frame(env)
-    if(is.null(maxlag)) maxlag <- if(inherits(x, "ss3procdev")) (attr(x, "amat") %||% 3) + 2 else 5
+    am <- attr(x, "amat")
+    if(is.null(maxlag)) maxlag <- if(inherits(x, "ss3procdev") && isTRUE(is.finite(am))) am + 2 else 5
     pw <- function(z){ r1 <- .ac1(z); c(NA, z[-1] - r1*z[-length(z)]) }
     lagscan <- rbindlist(lapply(names(env)[-1], function(v) rbindlist(lapply(0:maxlag, function(k){
       z <- env[[v]][match(yrs - k, env[[1]])]; ok <- is.finite(z) & is.finite(e)
@@ -452,6 +457,7 @@ print.ss3procdiag <- function(x, ...){
 #' @keywords internal
 #' @export
 ss3_procdecomp <- function(procdev, tvdevs, rec.lag = max(0, attr(procdev, "amat") - 1), main.only = TRUE){
+  if(!isTRUE(is.finite(rec.lag))) stop("age at maturity unknown: give rec.lag", call. = FALSE)
   pd <- as.data.table(procdev)[is.finite(d), .(year, d)]
   tv <- as.data.table(tvdevs)
   get <- function(comp, shift, keep = NULL){
