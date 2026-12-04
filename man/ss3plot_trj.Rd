@@ -16,6 +16,7 @@ ss3plot_trj(
   fwd = FALSE,
   ci = TRUE,
   refnames = NULL,
+  ylim = NULL,
   text = TRUE
 )
 }
@@ -45,6 +46,11 @@ SS3 forecast values)}
 
 \item{refnames}{reference points to draw (default all: B0, Btgt, Bpa, Blim, Btrigger, Ftgt, MSY, R0)}
 
+\item{ylim}{y-axis limits: \code{c(lower, upper)} for all panels, or a named list by quantity, e.g.
+\code{list(SSB = c(0, 2e4), `B/Btgt` = c(0, 1.5))}; \code{NA} keeps the data range on that side. Useful for
+depleted stocks, where B0 or early high biomass compress the recent years. Bands are cut at the panel edge,
+lines and reference lines outside the limits are left out.}
+
 \item{text}{show the title, subtitle and caption (\code{FALSE}: none; labels inside the plot and legends stay)}
 }
 \value{
@@ -61,6 +67,7 @@ SS3 run compares directly with JABBA3 or FLicc. Reference points from \code{refp
 \examples{
 data(ss3sma)
 ss3plot_trj(ss3stk(ss3sma, output = "iters", iters = 200))
+ss3plot_trj(ss3stk(ss3sma), type = c("SSB", "B/Btgt"), ylim = list(SSB = c(0, NA), `B/Btgt` = c(0, 2)))
 data(retro.sma)
 ss3plot_trj(FLCore::FLStocks(ref = ss3stk(retro.sma$replist1), peel1 = ss3stk(retro.sma$replist2)),
             type = c("B/Btgt", "F/Ftgt"))

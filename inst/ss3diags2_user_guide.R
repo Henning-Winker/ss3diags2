@@ -353,6 +353,13 @@ ss3_mohn(rt, c("SSB", "F"))
 
 ss3plot_retro(rt, type = c("SSB", "F"))
 
+# xmin sets the first year shown, and the y axes are scaled to those years, so a stock that was
+# much larger in earlier decades does not compress the recent peels. For depleted stocks ylim
+# sets the limits, for all panels (c(lower, upper)) or by quantity (a named list; NA keeps the
+# data range on that side):
+
+ss3plot_retro(rt, type = c("SSB", "B/Btgt"), xmin = 2000, ylim = list(`B/Btgt` = c(0, 2)))
+
 # Check 4: retrospective. Mohn's rho outside -0.15 to 0.20 (long-lived species; -0.22 to 0.30 for
 # short-lived species; Hurtado-Ferro et al. 2015) is a red flag, as are forecasts outside the
 # confidence interval of the reference run. Actions: look at recent data, time-varying
@@ -758,6 +765,14 @@ ens <- ss3_ensemble(her, weights = c(1, 1, 1), iters = 1000)
 attr(ens, "weights")
 ss3plot_ensemble(ens, start = 1960)
 
+# For a depleted stock B0 and the early years can squeeze the recent trajectories into the bottom
+# of the panel. start drops the early years, and ylim (as in ss3plot_trj() and ss3plot_retro())
+# sets the y limits, for all panels or by quantity; bands are cut at the panel edge, and
+# reference lines outside the limits are left out:
+
+ss3plot_ensemble(ens, models = FALSE, start = 1990, type = c("SSB", "B/Btgt"),
+                 ylim = list(SSB = c(0, 1.5e6), `B/Btgt` = c(0, 2.5)))
+
 # With hypothetical weights 1.5, 1 and 0.5 (normalised to 0.5, 0.33 and 0.17) the joint ensemble
 # moves towards Run1 and away from the low-M run:
 
@@ -1118,7 +1133,7 @@ ss3plot_flqs(ss3_flqs(mp, c("SSB", "Rec", "B/Btgt", "F/Ftgt")), worms = 100, ci 
 # | Retro and hindcast | ss3_retro(), ss3_mohn(), ss3plot_retro(), ss3_hindcast(), ss3plot_hcxval() |
 # | Data weighting | ss3_francis(), ss3plot_francis() |
 # | Forecasts | ss3_fwd(), ss3plot_fwd(), ss3_fwdtable() |
-# | Ensembles | ss3_ensemble(), ss3plot_ensemble() |
+# | Ensembles | ss3_ensemble(), ss3plot_ensemble() (ylim = for depleted stocks, also in ss3plot_trj(), ss3plot_retro()) |
 # | OSA residual tests | ss3_osatest(), ss3plot_resid(test = TRUE) |
 # | Model scorecard | ss3_scorecard(), ss3plot_scorecard() |
 # | Ensemble forecasts and advice | ss3_fwdensemble(), ss3_fwdrisk(), ss3_catchopts(), ss3_k2sm() |

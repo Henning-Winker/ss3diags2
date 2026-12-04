@@ -10,6 +10,7 @@ ss3plot_retro(
   fcast = TRUE,
   ci = 0.95,
   xmin = NULL,
+  ylim = NULL,
   ncol = NULL,
   text = TRUE
 )
@@ -23,7 +24,12 @@ ss3plot_retro(
 
 \item{ci}{confidence level of the reference interval (0 for none)}
 
-\item{xmin}{first year shown (default: 2 x number of peels before the last end year... all years if NULL)}
+\item{xmin}{first year shown (default: \code{max(10, 2 x number of runs)} years before the first peel end year);
+the y axes are scaled to the years shown}
+
+\item{ylim}{y-axis limits: \code{c(lower, upper)} for all panels, or a named list by quantity, e.g.
+\code{list(SSB = c(0, 2e4), `B/Btgt` = c(0, 1))}; \code{NA} keeps the data range on that side. Bands are cut
+at the panel edge, lines outside the limits are left out}
 
 \item{ncol}{facet columns}
 
@@ -41,4 +47,5 @@ forecast as a dashed segment ending in a point; Mohn's rho (forecast rho in brac
 \examples{
 data(retro.sma)
 ss3plot_retro(ss3_retro(retro.sma), type = c("SSB", "F", "B/Btgt", "F/Ftgt"), xmin = 1990)
+ss3plot_retro(ss3_retro(retro.sma), type = c("SSB", "B/Btgt"), xmin = 1990, ylim = list(`B/Btgt` = c(0, 3)))
 }

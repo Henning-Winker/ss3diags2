@@ -15,6 +15,14 @@ ss3_mohn(rt, c("SSB", "F"))
 ss3plot_retro(rt, type = c("SSB", "F"))
 ```
 
+`xmin` sets the first year shown, and the y axes are scaled to those years, so a stock that was much larger in
+earlier decades does not compress the recent peels. For depleted stocks `ylim` sets the limits, for all panels
+(`c(lower, upper)`) or by quantity (a named list; `NA` keeps the data range on that side):
+
+```{r retro-ylim, fig.height = 3.5, fig.width = 9}
+ss3plot_retro(rt, type = c("SSB", "B/Btgt"), xmin = 2000, ylim = list(`B/Btgt` = c(0, 2)))
+```
+
 > **Check 4: retrospective.** Mohn's rho outside -0.15 to 0.20 (long-lived species; -0.22 to 0.30 for
 > short-lived species; Hurtado-Ferro et al. 2015) is a red flag, as are forecasts outside the confidence interval
 > of the reference run. Actions: look at recent data, time-varying catchability or selectivity.

@@ -278,3 +278,54 @@ utils::globalVariables(c("seg", "group", "prop", "pexp", "mu", "mexp", "lo", "hi
   nl <- ggplot2::labs(title = NULL, subtitle = NULL, caption = NULL)
   if(inherits(p, "patchwork")) p & nl else p + nl
 }
+
+# ---- y limits by panel (ylim = in ss3plot_trj, ss3plot_ensemble, ss3plot_retro) ----------------------------------
+# ylim: NULL, c(lo, hi) for all panels, or a named list by quantity, e.g. list(SSB = c(0, 2e4), `B/Btgt` = c(0, 2));
+# NA for one side keeps the data range on that side. Returns a named list of c(lo, hi) (NA -> -Inf/Inf) or NULL.
+.ylim_spec <- function(ylim, type){
+  if(is.null(ylim)) return(NULL)
+  if(is.list(ylim)){
+    bad <- setdiff(names(ylim), type)
+    if(is.null(names(ylim)) || any(!nzchar(names(ylim))) || length(bad))
+      stop("ylim: a list must be named by quantity (", paste(type, collapse = ", "), ")",
+           if(length(bad)) paste0("; not plotted: ", paste(bad, collapse = ", ")), call. = FALSE)
+  } else ylim <- stats::setNames(rep(list(ylim), length(type)), type)
+  lapply(ylim, function(l){
+    if(!is.numeric(l) && !all(is.na(l)) || length(l) != 2) stop("ylim: each limit must be c(lower, upper)", call. = FALSE)
+    l <- as.numeric(l); l[1] <- if(is.na(l[1])) -Inf else l[1]; l[2] <- if(is.na(l[2])) Inf else l[2]
+    if(l[1] >= l[2]) stop("ylim: lower limit must be below the upper limit", call. = FALSE)
+    l
+  })
+}
+
+# Cut the y columns of a layer's data to the panel limits: "squish" (bands end at the panel edge), "na" (lines and
+# points outside are left out) or "drop" (rows outside, e.g. reference lines, removed).
+.ylim_cut <- function(dt, lims, cols, mode = c("squish", "na", "drop")){
+  mode <- match.arg(mode)
+  if(is.null(lims) || is.null(dt) || !nrow(dt)) return(dt)
+  dt <- data.table::copy(data.table::as.data.table(dt)); q <- as.character(dt$quant)
+  out <- rep(FALSE, nrow(dt))
+  for(k in names(lims)){
+    lo <- lims[[k]][1]; hi <- lims[[k]][2]; i <- q == k
+    for(cc in intersect(cols, names(dt))){
+      v <- dt[[cc]]; o <- i & is.finite(v) & (v < lo | v > hi)
+      if(mode == "squish") v[i] <- pmin(pmax(v[i], lo), hi) else if(mode == "na") v[o] <- NA
+      out <- out | o
+      data.table::set(dt, j = cc, value = v)
+    }
+  }
+  if(mode == "drop") dt[!out] else dt
+}
+
+# Invisible points that set each panel's range: the finite limits, and 0 where no lower limit is given
+.ylim_blank <- function(lims, type, year){
+  d <- rbindlist(lapply(type, function(k){
+    l <- lims[[k]] %||% c(-Inf, Inf)
+    data.table(quant = k, y = c(if(is.finite(l[1])) l[1] else 0, if(is.finite(l[2])) l[2]))
+  }))
+  yr0 <- year[1]
+  d[, quant := factor(quant, levels = type)][, year := yr0]
+  ggplot2::geom_blank(data = d, ggplot2::aes(x = year, y = y), inherit.aes = FALSE)
+}
+
+utils::globalVariables("y")

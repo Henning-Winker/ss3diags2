@@ -86,15 +86,21 @@ ss3_mohn <- function(x, quants = c("SSB", "F"), endyrs = NULL){
 #' @param type quantities of \code{\link{ss3_flqs}()} (default "SSB", "F")
 #' @param fcast show the one-year-ahead forecasts
 #' @param ci confidence level of the reference interval (0 for none)
-#' @param xmin first year shown (default: 2 x number of peels before the last end year... all years if NULL)
+#' @param xmin first year shown (default: \code{max(10, 2 x number of runs)} years before the first peel end year);
+#'   the y axes are scaled to the years shown
+#' @param ylim y-axis limits: \code{c(lower, upper)} for all panels, or a named list by quantity, e.g.
+#'   \code{list(SSB = c(0, 2e4), `B/Btgt` = c(0, 1))}; \code{NA} keeps the data range on that side. Bands are cut
+#'   at the panel edge, lines outside the limits are left out
 #' @param ncol facet columns
 #' @param text show the title, subtitle and caption (\code{FALSE}: none; labels inside the plot and legends stay)
 #' @return ggplot
 #' @examples
 #' data(retro.sma)
 #' ss3plot_retro(ss3_retro(retro.sma), type = c("SSB", "F", "B/Btgt", "F/Ftgt"), xmin = 1990)
+#' ss3plot_retro(ss3_retro(retro.sma), type = c("SSB", "B/Btgt"), xmin = 1990, ylim = list(`B/Btgt` = c(0, 3)))
 #' @export
-ss3plot_retro <- function(x, type = c("SSB", "F"), fcast = TRUE, ci = 0.95, xmin = NULL, ncol = NULL, text = TRUE){
+ss3plot_retro <- function(x, type = c("SSB", "F"), fcast = TRUE, ci = 0.95, xmin = NULL, ylim = NULL, ncol = NULL,
+                          text = TRUE){
   .drop_text((function(){
   if(!is(x, "FLStocks")) x <- ss3_retro(x)
   ey <- vapply(seq_along(x), function(i) attr(x[[i]], "endyr") %||% as.numeric(names(x)[i]), 0)
@@ -121,18 +127,24 @@ ss3plot_retro <- function(x, type = c("SSB", "F"), fcast = TRUE, ci = 0.95, xmin
   fc <- d[peel != pl[1] & (year == endyr | year == endyr + 1)][order(peel, quant, year)]   # each peel's own end year
   fc <- fc[, if(.N == 2) .SD, by = .(peel, quant)]
   xmin <- xmin %||% (min(ey) - max(10, 2*length(x)))
+  # only the years shown, so the free y scales fit them (not early years of a once larger stock)
+  ref <- ref[year >= xmin]; peels <- peels[year >= xmin]; fc <- fc[year >= xmin]
+  lims <- .ylim_spec(ylim, type)
+  ref <- .ylim_cut(.ylim_cut(ref, lims, c("lo", "hi"), "squish"), lims, "est", "na")
+  peels <- .ylim_cut(peels, lims, "est", "na"); fc <- .ylim_cut(fc, lims, "est", "na")
   cols <- stats::setNames(c("black", ss3cols(length(x) - 1)), pl)
   p <- ggplot2::ggplot(mapping = ggplot2::aes(year, est, colour = peel))
   if(any(is.finite(ref$lo))) p <- p + ggplot2::geom_ribbon(data = ref[is.finite(lo)], ggplot2::aes(ymin = lo, ymax = hi),
                                                            fill = "grey70", colour = NA, alpha = 0.5)
-  p <- p + ggplot2::geom_line(data = peels, linewidth = 0.6)   # peels first, reference run on top
-  if(fcast && nrow(fc)) p <- p + ggplot2::geom_line(data = fc, linetype = 2, linewidth = 0.5) +
+  p <- p + ggplot2::geom_line(data = peels, linewidth = 0.6, na.rm = TRUE)   # peels first, reference run on top
+  if(fcast && nrow(fc)) p <- p + ggplot2::geom_line(data = fc, linetype = 2, linewidth = 0.5, na.rm = TRUE) +
     ggplot2::geom_point(data = fc[year == endyr + 1], ggplot2::aes(fill = peel), shape = 21, colour = "black", size = 1.8,
-                        show.legend = FALSE) + ggplot2::scale_fill_manual(values = cols, guide = "none")
-  p + ggplot2::geom_line(data = ref, linewidth = 0.8) +
+                        show.legend = FALSE, na.rm = TRUE) + ggplot2::scale_fill_manual(values = cols, guide = "none")
+  p + ggplot2::geom_line(data = ref, linewidth = 0.8, na.rm = TRUE) +
     ggplot2::scale_colour_manual(values = cols, breaks = pl, labels = c("Ref", pl[-1])) +
     ggplot2::facet_wrap(~ quant, scales = "free_y", ncol = ncol, labeller = ggplot2::as_labeller(lab)) +
-    ggplot2::coord_cartesian(xlim = c(xmin, max(ey) + if(fcast) 1 else 0)) + ggplot2::expand_limits(y = 0) +
+    ggplot2::coord_cartesian(xlim = c(xmin, max(ey) + if(fcast) 1 else 0)) +
+    (if(is.null(lims)) ggplot2::expand_limits(y = 0) else .ylim_blank(lims, type, xmin)) +
     ggplot2::labs(x = "Year", y = NULL) + scale_x_year() + theme_ss3()
   })(), text)
 }

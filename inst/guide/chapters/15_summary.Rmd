@@ -25,7 +25,7 @@
 | Retro and hindcast | `ss3_retro()`, `ss3_mohn()`, `ss3plot_retro()`, `ss3_hindcast()`, `ss3plot_hcxval()` |
 | Data weighting | `ss3_francis()`, `ss3plot_francis()` |
 | Forecasts | `ss3_fwd()`, `ss3plot_fwd()`, `ss3_fwdtable()` |
-| Ensembles | `ss3_ensemble()`, `ss3plot_ensemble()` |
+| Ensembles | `ss3_ensemble()`, `ss3plot_ensemble()` (`ylim =` for depleted stocks, also in `ss3plot_trj()`, `ss3plot_retro()`) |
 | OSA residual tests | `ss3_osatest()`, `ss3plot_resid(test = TRUE)` |
 | Model scorecard | `ss3_scorecard()`, `ss3plot_scorecard()` |
 | Ensemble forecasts and advice | `ss3_fwdensemble()`, `ss3_fwdrisk()`, `ss3_catchopts()`, `ss3_k2sm()` |
