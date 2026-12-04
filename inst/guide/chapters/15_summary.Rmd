@@ -10,6 +10,8 @@
 | 4 | retrospective (`ss3_mohn`, `ss3plot_retro`) | Mohn's rho outside -0.15 to 0.20 (short-lived: -0.22 to 0.30) | recent data; time-varying processes |
 | 5 | hindcast (`ss3_hindcast`, `ss3plot_hcxval`) | MASE > 1 | index without prediction skill |
 | 6 | status (`ss3stk`, `ss3plot_kobe`) | Kobe lag changes the quadrant | state the convention; show both |
+| 6b | dynamic B0 (`ss3plot_dynb0`) | dynamic B0 far from static B0; jumps in the end year | state the denominator; check end-year biology |
+| 7 | time-varying processes (`ss3plot_tvdevs`, `ss3_stars`, `ss3_starstab`) | shifts with high P(AR(1) null); shifts in the last years | treat as persistence, not regimes; restrict to years with estimated deviations |
 
 ## Function reference
 
@@ -29,6 +31,7 @@
 | Ensemble forecasts and advice | `ss3_fwdensemble()`, `ss3_fwdrisk()`, `ss3_catchopts()`, `ss3_k2sm()` |
 | Status | `ss3stk()` (also with dynamic B0, `dynB0 =`; `ss3plot_dynb0()`), `ss3mvln()`, `ss3_flqs()`, `ss3plot_flqs()`, `ss3plot()`, `ss3plot_trj()`, `ss3plot_kobe()` |
 | Production | `ss3_eqcurve()`, `ss3_spm()`, `ss3plot_production()` |
+| Time-varying processes and regimes | `ss3_tvdevs()`, `ss3plot_tvdevs()` (`stars = TRUE`), `ss3_procdev()`, `ss3plot_procdev()`, `ss3_stars()`, `ss3plot_stars()`, `ss3_starstab()` |
 | Structure | `ss3_sel()`, `ss3plot_sel()`, `ss3_byarea()`, `ss3plot_byarea()`, `ss3plot_sr()` |
 | F and impact | `ss3_fa()`, `ss3plot_fa()`, `ss3_partialF()`, `ss3plot_partialF()`, `ss3_impact()`, `ss3plot_impact()` |
 | Utilities | `long2flq()`, `long2flqs()`, `flqs2long()`, `theme_ss3()`, `ss3cols()` |

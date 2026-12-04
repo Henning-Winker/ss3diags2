@@ -30,6 +30,11 @@ library(ggplot2)
 #   stock by area, and the partial impact of fleets on the spawning stock (Wang et al. 2009), from
 #   the SS3 report without re-running SS3.
 
+# * Time-varying processes and regimes. Recruitment deviations, time-varying M and empirical
+#   weight-at-age as one table, surplus-production anomalies (process error relative to the
+#   equilibrium curve) with MVLN uncertainty, and STARS regime shifts (Rodionov 2004) with the
+#   probability of each shift across draws and an AR(1) null.
+
 # * data.table and ggplot2. Long tables with FLQuant dimension columns (len/age, year, unit,
 #   season, area, iter, data) that convert directly to FLR; no dplyr.
 
@@ -53,10 +58,11 @@ library(ggplot2)
 # Part I (sections 3-10, with a worked example for a two-sex assessment with conditional
 # age-at-length data) goes through the diagnostics of an assessment, from the data to the
 # prediction skill, with checks at each step (what to look at, what is a red flag, what to do
-# about it), following the diagnostics cookbook. Part II (sections 11-16) covers stock status and
-# its uncertainty, the timing of F and SSB in Kobe plots, the production function, season-, sex-
-# and area-structured models (F by area, stock by area, partial impact of fleets) and the FLR
-# outputs. Section 17 summarises the checks and the functions.
+# about it), following the diagnostics cookbook. Part II (sections 11-18) covers stock status and
+# its uncertainty (including dynamic B0), the timing of F and SSB in Kobe plots, the production
+# function, time-varying processes and regimes, forecasts and ensembles, season-, sex- and
+# area-structured models (F by area, stock by area, partial impact of fleets) and the FLR
+# outputs. Section 19 summarises the checks and the functions.
 
 # The examples ship with the package:
 
@@ -65,7 +71,7 @@ library(ggplot2)
 # | ss3sma, retro.sma, aspm.sma | North Atlantic shortfin mako (cookbook) | runs tests, retrospective, status, Kobe |
 # | ss3phk, retro.phk, aspm.phk | Pacific hake (cookbook) | Dirichlet-multinomial OSA residuals, hindcast |
 # | hke.37.17-18.rds | European hake in the Adriatic Sea (GFCM benchmark 2024), two sexes, eight fleets, three surveys, conditional age-at-length | worked example: growth by sex, sex ratios, conditional age-at-length, impact by gear |
-# | her.27.25-2932.rds | Central Baltic herring, three SS3 runs with alternative M | model ensembles |
+# | her.27.25-2932.rds | Central Baltic herring, three SS3 runs with alternative time-varying M, empirical weight-at-age | dynamic B0, time-varying processes and regimes, model ensembles |
 # | hke.37.17-18_fwd.rds | Adriatic hake, SS3 forecast runs for three F scenarios (SSsummarize() summary) | short-term forecasts |
 # | pra.27.3a4a.rds | northern shrimp, four seasons, hermaphrodite, two areas, six area-specific fleets | structured models, F by area, impact |
 
@@ -608,6 +614,69 @@ ss3plot_trj(stk)
 str(attr(ss3stk(ss3sma), "basis")[c("B", "F", "C", "bbasis", "fbasis")])
 str(attr(ss3stk(ss3simple), "basis")[c("B", "F", "C", "bbasis", "fbasis")])
 
+# ---- Dynamic B0: stocks with changing productivity -------------------------------------------
+
+# For stocks with large changes in productivity a fixed (static) B0 can be a poor reference: the
+# stock may never return to its virgin level even without fishing. SS3 reports the *dynamic B0*,
+# the SSB projected with the estimated recruitment deviations and no fishing
+# (Dynamic_Bzero$SSB_nofishing in the report). ss3stk(dynB0 = ) uses it in place of the static
+# B0, with two choices:
+
+# * dynB0 = "annual": the denominator changes by year, B/Btgt = SSB(y)/(btgt × B0dyn(y)) and B/B0
+#   = SSB(y)/B0dyn(y).  The reference points in @refpts are those of the end year.
+
+# * dynB0 = 1990 or dynB0 = 1985:1990: B0 is the dynamic B0 of a reference year (or the mean over
+#   a period), a static reference used by all functions.
+
+# The target fraction btgt defaults to the SS3 btarg, else to the static Btgt/B0 (e.g.
+# SSBmsy/B0); F reference points are unchanged, and Blim and Bpa given as fractions follow the
+# same B0. The dynamic B0 is a deterministic SS3 output without SE, so the uncertainty of the
+# ratios is that of SSB. The labels show the choice (dB40 for the annual denominator,
+# B40[1985-1990] for a reference period).
+
+# ss3plot_dynb0() shows the two SSB series behind the ratio, as r4ss::SSplotDynamicB0(): SSB with
+# fishing (and its CI) and without fishing (the dynamic B0), with the static B0 and optionally a
+# reference period and target:
+
+ss3plot_dynb0(ss3phk, ref = 1966:1975, btgt = 0.4)
+
+dyn <- FLCore::FLStocks(static = ss3stk(ss3phk), dynamic = ss3stk(ss3phk, dynB0 = "annual"),
+                        `B0 1966-1975` = ss3stk(ss3phk, dynB0 = 1966:1975))
+sapply(dyn, function(s) round(c(FLCore::refpts(s)[c("B0", "Btgt")])))
+ss3plot_trj(dyn, type = c("SSB", "B/B0", "B/Btgt"), refpts = FALSE)
+
+# The Central Baltic herring (see Model ensembles and Time-varying processes) shows why the
+# choice matters. The three runs differ in natural mortality, and in all three the dynamic B0
+# fell from the virgin level (about 3.6 Mt) before 1970 to between 2 and 3.5 Mt since the 1990s.
+# A 1990-1999 reference period and the SS3 target of 30% of B0:
+
+her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))
+patchwork::wrap_plots(lapply(names(her), function(k)
+  ss3plot_dynb0(her[[k]], ref = 1990:1999, btgt = 0.3) + ggplot2::ggtitle(k)), ncol = 1, guides = "collect") &
+  ggplot2::theme(legend.position = "bottom")
+
+knitr::kable(t(sapply(her, function(r){
+  b0 <- r$Dynamic_Bzero; b0 <- b0[b0$Yr != "VIRG", ]
+  b0$Yr <- as.numeric(b0$Yr); b0 <- tapply(b0$SSB_nofishing, b0$Yr, sum)
+  dq <- r$derived_quants
+  round(c(`static B0` = dq["SSB_unfished", "Value"], virgin = dq["SSB_Virgin", "Value"],
+          `dynamic B0 2023` = b0[["2023"]], `dynamic B0 2024` = b0[["2024"]],
+          `B0 1990-1999` = mean(b0[as.character(1990:1999)])) / 1e6, 2)
+})), caption = "Herring: static, virgin and dynamic B0 (Mt).")
+
+# Two points stand out. First, the static B0 (the SS3 SSB_unfished, from the biology of the
+# benchmark years) differs from the virgin SSB that the dynamic B0 starts from: 20% and 40% above
+# it in Run1 and Run3, 15% below it in Run2. With time-varying M and weight-at-age the static B0
+# is not the unfished level of any year in the series. Second, the dynamic B0 of Run1 jumps in
+# the end year. That value comes straight from the SS3 Dynamic_Bzero table and is worth checking
+# in the model (end-year biology or forecast recruitment) before an annual denominator is used
+# for advice.
+
+# Dynamic B0. The annual ratio separates the effect of fishing from that of recruitment: B/B0dyn
+# falls only where fishing removed biomass. A reference period fixes B0 at the productivity of
+# that period. State which denominator was used, as the status (and the Kobe quadrant) can change
+# with it.
+
 # ---- Key quantities as FLQuants --------------------------------------------------------------
 
 q <- ss3_flqs(stk, c("SSB", "F", "B/Btgt", "F/Ftgt"))
@@ -768,6 +837,118 @@ ss3_fwdtable(fs)
 # benchmarks (Btgt green, Bpa orange, Blim red; Ftgt green).
 
 ####################################################################################################
+# TIME-VARYING PROCESSES AND REGIMES
+####################################################################################################
+
+# Many SS3 assessments let productivity change over time: recruitment deviations, time-varying
+# natural mortality and empirical weight-at-age. Before such changes are carried into projections
+# or explained by the environment, it helps to look at them together and ask whether they are
+# trends, regimes or noise. Three functions do this from the SS3 report, without re-running SS3:
+
+# * ss3_tvdevs() collects the time-varying components in one long table: recruitment deviations
+#   (with SE and the SS3 period: early, main, late, forecast), the log anomaly of M (mean over
+#   ages), other time-varying biology parameters and, for models with empirical weight-at-age, the
+#   year and cohort effects of a two-way decomposition of log weight-at-age.
+
+# * ss3_procdev() computes surplus-production anomalies, the process error relative to the SS3
+#   equilibrium curve: $d(t) = \log B(t+1) - \log\left(B(t) + SP_{eq}(B(t)) - C(t)\right)$, with
+#   $B$ the SSB, $C$ the catch and $SP_{eq}$ the equilibrium surplus production of ss3_eqcurve().
+#   With a stock of MVLN draws (ss3stk(output = "iters")) it returns $d(t)$ per draw. d(t) sums all
+#   departures from equilibrium (recruitment, M, growth, selectivity); a strong year class shows at
+#   the age of maturity minus one.
+
+# * ss3_stars() finds regime shifts with the sequential t-test of Rodionov (2004), as in JARA2:
+#   the cut-off length L and significance p set how long and how distinct a regime must be. It adds
+#   the probability of each shift across draws (MVLN draws, or normal draws from the SEs of the
+#   recruitment deviations) and an AR(1) null: the probability that an autocorrelated series
+#   without regimes, with the same lag-1 autocorrelation and SD, shows at least as many shifts.
+
+# The example is Run1 of the Central Baltic herring (see Model ensembles), with time-varying M by
+# age, empirical weight-at-age and recruitment deviations from 1974.
+
+her1 <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+tv <- ss3_tvdevs(her1)
+tv[, .(n = .N, from = min(year), to = max(year)), by = component]
+
+# ---- Plotting the time-varying components ----------------------------------------------------
+
+# ss3plot_tvdevs() shows the components in panels: recruitment deviations first (±1.96 SE,
+# coloured by SS3 period), then M and weight-at-age. The defaults show all components and years:
+
+ss3plot_tvdevs(tv)
+
+# components, years and ncol select and arrange the panels:
+
+ss3plot_tvdevs(tv, components = c("Recruitment deviation", "Natural mortality"), years = 1960:2024, ncol = 2)
+
+# stars = TRUE adds the STARS regimes of each component as bands (mean ± SD of each regime), with
+# L and p passed to ss3_stars(). For the recruitment deviations the regimes are computed over the
+# main period:
+
+ss3plot_tvdevs(tv, years = 1974:2024, stars = TRUE)
+
+# The recruitment deviations were high to the mid-1980s, near average to the early 2010s and low
+# since. The M anomaly peaked around 1980, was low in the 1990s, near average in the 2000s and
+# low again since the mid-2010s. Weight-at-age fell from the mid-1980s to the mid-1990s and has
+# stayed low. M and weight-at-age are smooth series, so STARS cuts a trend into steps; whether
+# those steps are regimes is the question of the AR(1) null below.
+
+# ---- Surplus-production anomalies ------------------------------------------------------------
+
+stk <- ss3stk(her1, output = "iters", iters = 500)
+pd <- ss3_procdev(her1, stk = stk)
+ss3plot_procdev(pd, her1)
+
+# The left panel shows the realised surplus production, SSB(t+1) - SSB(t) + C(t), against SSB
+# with the equilibrium curve; the right panel the anomaly d(t) (median and 95% interval over the
+# draws). Until the late 1960s the model is deterministic and d(t) is an almost constant offset:
+# the equilibrium curve uses the end-year biology, so the offset is the difference between early
+# and recent biology, not process error. Only from 1974 are recruitment deviations estimated. The
+# last year is dropped by default, as its SSB(t+1) is forecast-year biology (endyr = TRUE keeps
+# it). The regime analysis below therefore uses 1974-2023.
+
+# ---- Regime shifts ---------------------------------------------------------------------------
+
+# ss3plot_stars() plots one series with its regimes (mean ± SD) and, with draws, the probability
+# of a shift in each year. For d(t), from the 500 MVLN draws:
+
+st_d <- ss3_stars(pd, years = 1974:2023, L = 10, ndraws = 500, nsim = 1000)
+ss3plot_stars(st_d, ylab = "d(t)")
+
+# and for the recruitment deviations, from normal draws with their SS3 SEs:
+
+st_r <- ss3_stars(tv, component = "Recruitment deviation", years = 1974:2023, L = 10, ndraws = 500, nsim = 1000)
+ss3plot_stars(st_r, ylab = "Recruitment deviation")
+
+# ss3_starstab() summarises several series: the shift years, the probability of a shift within ±1
+# year across draws, the lag-1 autocorrelation and the AR(1) null. M and weight-at-age are inputs
+# or derived without SE, so they have no draws:
+
+st_m <- ss3_stars(tv, component = "Natural mortality", years = 1974:2023, L = 10, nsim = 1000)
+st_w <- ss3_stars(tv, component = "Weight-at-age (year effect)", years = 1974:2023, L = 10, nsim = 1000)
+tab <- ss3_starstab(`d(t)` = st_d, `Recruitment deviation` = st_r, `Natural mortality` = st_m,
+                    `Weight-at-age (year effect)` = st_w)
+tab[is.na(P.shift.pm1), P.shift.pm1 := "no draws"]
+knitr::kable(tab, col.names = c("series", "years", "shifts", "P(shift ±1) across draws",
+                                "lag-1 autocorrelation", "P(AR(1) null >= shifts)"))
+
+# The shift in recruitment in the mid-1980s is found in almost all draws, but in each series an
+# AR(1) process without regimes gives as many shifts in most simulations (P > 0.7). Herring
+# recruitment, M and weight-at-age are thus consistent with persistent, autocorrelated change
+# rather than with distinct regimes. A shift in the last year or two (here d(t) in 2023) is the
+# end effect of STARS: the test has few years to judge it, and it often disappears when another
+# year is added.
+
+# Regimes. Read the STARS shifts with the two probabilities: P(shift ±1) says whether the shift
+# is robust to estimation error; P(AR(1) null >= shifts) says whether an autocorrelated series
+# without regimes would give as many. A shift with a high P(shift) but a high P(null) shows
+# persistence, not a regime; base projections on recent productivity (e.g. a recent period of
+# recruitment) only if the shift is also plausible biologically. Smooth series (lag-1
+# autocorrelation near 1, as M and weight-at-age here) are trends: STARS cuts them into steps.
+# Shifts in the last years are end effects. Restrict the years to the period with estimated
+# deviations.
+
+####################################################################################################
 # SEASON-, SEX- AND AREA-STRUCTURED MODELS
 ####################################################################################################
 
@@ -923,6 +1104,8 @@ ss3plot_flqs(ss3_flqs(mp, c("SSB", "Rec", "B/Btgt", "F/Ftgt")), worms = 100, ci 
 # | 4 | retrospective (ss3_mohn, ss3plot_retro) | Mohn's rho outside -0.15 to 0.20 (short-lived: -0.22 to 0.30) | recent data; time-varying processes |
 # | 5 | hindcast (ss3_hindcast, ss3plot_hcxval) | MASE > 1 | index without prediction skill |
 # | 6 | status (ss3stk, ss3plot_kobe) | Kobe lag changes the quadrant | state the convention; show both |
+# | 6b | dynamic B0 (ss3plot_dynb0) | dynamic B0 far from static B0; jumps in the end year | state the denominator; check end-year biology |
+# | 7 | time-varying processes (ss3plot_tvdevs, ss3_stars, ss3_starstab) | shifts with high P(AR(1) null); shifts in the last years | treat as persistence, not regimes; restrict to years with estimated deviations |
 
 # ---- Function reference ----------------------------------------------------------------------
 
@@ -939,8 +1122,9 @@ ss3plot_flqs(ss3_flqs(mp, c("SSB", "Rec", "B/Btgt", "F/Ftgt")), worms = 100, ci 
 # | OSA residual tests | ss3_osatest(), ss3plot_resid(test = TRUE) |
 # | Model scorecard | ss3_scorecard(), ss3plot_scorecard() |
 # | Ensemble forecasts and advice | ss3_fwdensemble(), ss3_fwdrisk(), ss3_catchopts(), ss3_k2sm() |
-# | Status | ss3stk(), ss3mvln(), ss3_flqs(), ss3plot_flqs(), ss3plot(), ss3plot_trj(), ss3plot_kobe() |
+# | Status | ss3stk() (also with dynamic B0, dynB0 =; ss3plot_dynb0()), ss3mvln(), ss3_flqs(), ss3plot_flqs(), ss3plot(), ss3plot_trj(), ss3plot_kobe() |
 # | Production | ss3_eqcurve(), ss3_spm(), ss3plot_production() |
+# | Time-varying processes and regimes | ss3_tvdevs(), ss3plot_tvdevs() (stars = TRUE), ss3_procdev(), ss3plot_procdev(), ss3_stars(), ss3plot_stars(), ss3_starstab() |
 # | Structure | ss3_sel(), ss3plot_sel(), ss3_byarea(), ss3plot_byarea(), ss3plot_sr() |
 # | F and impact | ss3_fa(), ss3plot_fa(), ss3_partialF(), ss3plot_partialF(), ss3_impact(), ss3plot_impact() |
 # | Utilities | long2flq(), long2flqs(), flqs2long(), theme_ss3(), ss3cols() |

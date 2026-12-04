@@ -1,0 +1,117 @@
+# Time-varying processes and regimes
+
+Many SS3 assessments let productivity change over time: recruitment deviations, time-varying natural mortality
+and empirical weight-at-age. Before such changes are carried into projections or explained by the environment, it
+helps to look at them together and ask whether they are trends, regimes or noise. Three functions do this from
+the SS3 report, without re-running SS3:
+
+- `ss3_tvdevs()` collects the time-varying components in one long table: recruitment deviations (with SE and the
+  SS3 period: early, main, late, forecast), the log anomaly of M (mean over ages), other time-varying biology
+  parameters and, for models with empirical weight-at-age, the year and cohort effects of a two-way decomposition
+  of log weight-at-age.
+- `ss3_procdev()` computes surplus-production anomalies, the process error relative to the SS3 equilibrium curve:
+  $d(t) = \log B(t+1) - \log\left(B(t) + SP_{eq}(B(t)) - C(t)\right)$, with $B$ the SSB, $C$ the catch and
+  $SP_{eq}$ the equilibrium surplus production of `ss3_eqcurve()`. With a stock of MVLN draws
+  (`ss3stk(output = "iters")`) it returns $d(t)$ per draw. d(t) sums all departures from equilibrium (recruitment,
+  M, growth, selectivity); a strong year class shows at the age of maturity minus one.
+- `ss3_stars()` finds regime shifts with the sequential t-test of Rodionov (2004), as in JARA2: the cut-off
+  length `L` and significance `p` set how long and how distinct a regime must be. It adds the probability of each
+  shift across draws (MVLN draws, or normal draws from the SEs of the recruitment deviations) and an AR(1) null:
+  the probability that an autocorrelated series without regimes, with the same lag-1 autocorrelation and SD, shows
+  at least as many shifts.
+
+The example is Run1 of the Central Baltic herring (see Model ensembles), with time-varying M by age, empirical
+weight-at-age and recruitment deviations from 1974.
+
+```{r tv-data}
+her1 <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+tv <- ss3_tvdevs(her1)
+tv[, .(n = .N, from = min(year), to = max(year)), by = component]
+```
+
+## Plotting the time-varying components
+
+`ss3plot_tvdevs()` shows the components in panels: recruitment deviations first (±1.96 SE, coloured by SS3
+period), then M and weight-at-age. The defaults show all components and years:
+
+```{r tv-plot, fig.height = 8, fig.width = 9}
+ss3plot_tvdevs(tv)
+```
+
+`components`, `years` and `ncol` select and arrange the panels:
+
+```{r tv-plot-sel, fig.height = 3.5, fig.width = 9}
+ss3plot_tvdevs(tv, components = c("Recruitment deviation", "Natural mortality"), years = 1960:2024, ncol = 2)
+```
+
+`stars = TRUE` adds the STARS regimes of each component as bands (mean ± SD of each regime), with `L` and `p`
+passed to `ss3_stars()`. For the recruitment deviations the regimes are computed over the main period:
+
+```{r tv-plot-stars, fig.height = 8, fig.width = 9}
+ss3plot_tvdevs(tv, years = 1974:2024, stars = TRUE)
+```
+
+The recruitment deviations were high to the mid-1980s, near average to the early 2010s and low since. The M
+anomaly peaked around 1980, was low in the 1990s, near average in the 2000s and low again since the mid-2010s.
+Weight-at-age fell from the mid-1980s to the mid-1990s and has stayed low. M and weight-at-age are smooth series, so STARS cuts a trend into
+steps; whether those steps are regimes is the question of the AR(1) null below.
+
+## Surplus-production anomalies
+
+```{r tv-procdev, fig.height = 4, fig.width = 9}
+stk <- ss3stk(her1, output = "iters", iters = 500)
+pd <- ss3_procdev(her1, stk = stk)
+ss3plot_procdev(pd, her1)
+```
+
+The left panel shows the realised surplus production, SSB(t+1) - SSB(t) + C(t), against SSB with the equilibrium
+curve; the right panel the anomaly d(t) (median and 95% interval over the draws). Until the late 1960s
+the model is deterministic and d(t) is an almost constant offset: the equilibrium curve uses the end-year biology,
+so the offset is the difference between early and recent biology, not process error. Only from 1974 are
+recruitment deviations estimated.
+The last year is dropped by default, as its SSB(t+1) is forecast-year biology (`endyr = TRUE` keeps it). The
+regime analysis below therefore uses 1974-2023.
+
+## Regime shifts
+
+`ss3plot_stars()` plots one series with its regimes (mean ± SD) and, with draws, the probability of a shift in
+each year. For d(t), from the 500 MVLN draws:
+
+```{r tv-stars-d, fig.height = 5, fig.width = 9}
+st_d <- ss3_stars(pd, years = 1974:2023, L = 10, ndraws = 500, nsim = 1000)
+ss3plot_stars(st_d, ylab = "d(t)")
+```
+
+and for the recruitment deviations, from normal draws with their SS3 SEs:
+
+```{r tv-stars-r, fig.height = 5, fig.width = 9}
+st_r <- ss3_stars(tv, component = "Recruitment deviation", years = 1974:2023, L = 10, ndraws = 500, nsim = 1000)
+ss3plot_stars(st_r, ylab = "Recruitment deviation")
+```
+
+`ss3_starstab()` summarises several series: the shift years, the probability of a shift within ±1 year across
+draws, the lag-1 autocorrelation and the AR(1) null. M and weight-at-age are inputs or derived without SE, so they
+have no draws:
+
+```{r tv-starstab}
+st_m <- ss3_stars(tv, component = "Natural mortality", years = 1974:2023, L = 10, nsim = 1000)
+st_w <- ss3_stars(tv, component = "Weight-at-age (year effect)", years = 1974:2023, L = 10, nsim = 1000)
+tab <- ss3_starstab(`d(t)` = st_d, `Recruitment deviation` = st_r, `Natural mortality` = st_m,
+                    `Weight-at-age (year effect)` = st_w)
+tab[is.na(P.shift.pm1), P.shift.pm1 := "no draws"]
+knitr::kable(tab, col.names = c("series", "years", "shifts", "P(shift ±1) across draws",
+                                "lag-1 autocorrelation", "P(AR(1) null >= shifts)"))
+```
+
+The shift in recruitment in the mid-1980s is found in almost all draws, but in each series an AR(1) process
+without regimes gives as many shifts in most simulations (P > 0.7). Herring recruitment, M and weight-at-age are
+thus consistent with persistent, autocorrelated change rather than with distinct regimes. A shift in the last
+year or two (here d(t) in 2023) is the end effect of STARS: the test has few years to judge it, and it often
+disappears when another year is added.
+
+> **Regimes.** Read the STARS shifts with the two probabilities: P(shift ±1) says whether the shift is robust to
+> estimation error; P(AR(1) null >= shifts) says whether an autocorrelated series without regimes would give as
+> many. A shift with a high P(shift) but a high P(null) shows persistence, not a regime; base projections on
+> recent productivity (e.g. a recent period of recruitment) only if the shift is also plausible biologically.
+> Smooth series (lag-1 autocorrelation near 1, as M and weight-at-age here) are trends: STARS cuts them into
+> steps. Shifts in the last years are end effects. Restrict the years to the period with estimated deviations.

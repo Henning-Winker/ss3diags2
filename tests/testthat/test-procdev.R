@@ -49,3 +49,20 @@ test_that("covariate effect recovers a known slope and corrects for shrinkage", 
   expect_s3_class(ss3plot_coveffect(em, truth = 0.3), "ggplot")
   expect_true(em$pars[parameter == "beta", lci] < 0.3 & em$pars[parameter == "beta", uci] > 0.3)
 })
+
+test_that("STARS table and STARS bands in the components plot", {
+  her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+  tv <- ss3_tvdevs(her)
+  s1 <- ss3_stars(tv, years = c(1974, 2023), ndraws = 50, nsim = 50)
+  s2 <- ss3_stars(tv, component = "Natural mortality", years = c(1974, 2023), nsim = 50)
+  tb <- ss3_starstab(`Recruitment deviation` = s1, `Natural mortality` = s2)
+  expect_equal(nrow(tb), 2)
+  expect_equal(names(tb), c("series", "years", "shifts", "P.shift.pm1", "acf1", "P.null"))
+  expect_true(is.na(tb$P.shift.pm1[2]))                        # no draws for M
+  expect_equal(nrow(ss3_starstab(list(a = s1, b = s2))), 2)
+  expect_true(is.na(ss3_stars(tv, nsim = 0, ndraws = 0)$null[["P.null"]]))
+  p <- ss3plot_tvdevs(tv, years = c(1960, 2024), stars = TRUE)
+  expect_s3_class(p, "ggplot")
+  expect_true(any(vapply(p$layers, function(l) inherits(l$geom, "GeomRect"), TRUE)))
+  expect_equal(levels(p$data$component)[1], "Recruitment deviation")
+})

@@ -25,6 +25,9 @@ North Atlantic blue shark. *Collective Volume of Scientific Papers ICCAT* 80(4):
 Methot, R.D. and Wetzel, C.R. (2013). Stock synthesis: a biological and statistical framework for fish stock
 assessment and fishery management. *Fisheries Research* 142: 86-99.
 
+Rodionov, S.N. (2004). A sequential algorithm for testing climate regime shifts. *Geophysical Research Letters*
+31: L09204.
+
 Trijoulet, V., Albertsen, C.M., Kristensen, K., Legault, C.M., Miller, T.J. and Nielsen, A. (2023). Model
 validation for compositional data in stock assessment models: calculating residuals with correct properties.
 *Fisheries Research* 257: 106487.

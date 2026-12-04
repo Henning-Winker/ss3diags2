@@ -8,7 +8,7 @@ utils::globalVariables(c("Yr", "Era", "Seas", "SpawnBio", "Bio_smry", "value", "
                          "anom", "age", "wt", "iter", "d", "lag", "r", "neff", "p.adj", "variable", "regime",
                          "P.shift", "lci", "uci", "median", "lo", "hi", "start", "end", "Parm_StDev", "Value",
                          "Label", "fleet", "Sex", "base", "crit", "n", "m", "statistic", "SSB", "yield", "xmin",
-                         "xmax", "ymin", "ymax", "B", "SP", "catch", "C", "EB", "note", "sex", "sig"))
+                         "xmax", "ymin", "ymax", "B", "SP", "catch", "C", "EB", "note", "sex", "sig", "ptype"))
 
 # STARS core (as JARA2 R/stars.R; keep in step with a shared JABBA3 core once that exists) ---------------------
 
@@ -136,7 +136,7 @@ utils::globalVariables(c("Yr", "Era", "Seas", "SpawnBio", "Bio_smry", "value", "
 
 #' Surplus-production anomalies of an SS3 assessment
 #'
-#' d(t) = log B(t+1) - log[B(t) + SPeq(B(t)) - C(t)], with B the SSB, C the dead catch (biomass) and SPeq the SS3
+#' \code{d(t) = log B(t+1) - log(B(t) + SPeq(B(t)) - C(t))}, with B the SSB, C the dead catch (biomass) and SPeq the SS3
 #' equilibrium surplus production at B(t), interpolated on \code{ss3_eqcurve()} (SPeq(0) = 0, SPeq = 0 above B0).
 #' This is Eq. (1) of the process-error paper applied to SS3 output, so SS3 and JABBA3 deviations are on the same
 #' footing. The SS3 equilibrium uses the benchmark-year biology and selectivity, so d(t) contains everything that
@@ -150,7 +150,12 @@ utils::globalVariables(c("Yr", "Era", "Seas", "SpawnBio", "Bio_smry", "value", "
 #' @param endyr keep the deviation of the end year (default FALSE)
 #' @return data.table year, B, C, SP (realised surplus production), SPeq, d (and iter with \code{stk}); attributes
 #'   B0, Bmsy, MSY, amat (age at 50\% maturity) and flags
-#' @keywords internal
+#' @seealso \code{\link{ss3plot_procdev}()}, \code{\link{ss3_stars}()}, \code{\link{ss3_tvdevs}()}
+#' @examples
+#' her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+#' pd <- ss3_procdev(her)
+#' attr(pd, "flags")
+#' ss3plot_procdev(pd, her)
 #' @export
 ss3_procdev <- function(ss3rep, stk = NULL, eq = NULL, endyr = FALSE){
   if(identical(ss3rep$SpawnOutputUnits, "numbers"))
@@ -206,7 +211,12 @@ ss3_procdev <- function(ss3rep, stk = NULL, eq = NULL, endyr = FALSE){
 #' @param wtfleet weight-at-age fleet (0 = population at the start of the year, -2 = fecundity, 1.. = fleets)
 #' @param ages ages for the M and weight-at-age summaries (default: 1 to the age before the plus group)
 #' @return data.table year, component, value, se, type; attributes wtanom, tvsel and sigmaR (input sigma R)
-#' @keywords internal
+#' @seealso \code{\link{ss3plot_tvdevs}()}, \code{\link{ss3_stars}()}, \code{\link{ss3_procdev}()}
+#' @examples
+#' her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+#' tv <- ss3_tvdevs(her)
+#' tv[, .N, by = component]
+#' ss3plot_tvdevs(tv, years = c(1960, 2024))
 #' @export
 ss3_tvdevs <- function(ss3rep, wtfleet = 0, ages = NULL){
   ey <- .endyr(ss3rep); sy <- ss3rep$startyr
@@ -266,7 +276,7 @@ ss3_tvdevs <- function(ss3rep, wtfleet = 0, ages = NULL){
 
 # Series helper -------------------------------------------------------------------------------------------------
 
-#' A procdev / tvdevs object or data.frame(year, value[, iter][, se]) as a draws matrix and median series
+#' A procdev / tvdevs object or data.frame(year, value) with optional iter and se columns, as a draws matrix and median series
 #'
 #' Without iterations but with SEs, draws come from independent normals (value, se): this ignores the correlation
 #' of the estimates across years.
@@ -307,17 +317,23 @@ ss3_tvdevs <- function(ss3rep, wtfleet = 0, ages = NULL){
 #' compared with \code{nsim} stationary AR(1) series with the lag-1 autocorrelation and SD of the median series:
 #' \code{P.null} is the share of null series with at least as many shifts (at least one when none is found).
 #'
-#' @param x \code{ss3_procdev()} or \code{ss3_tvdevs()} object, or data.frame(year, value[, iter][, se])
+#' @param x \code{ss3_procdev()} or \code{ss3_tvdevs()} object, or a data.frame with columns year and value (optional: iter, se)
 #' @param component component of a \code{ss3_tvdevs()} object (default: the first)
 #' @param years optional range of years to use (e.g. the main recruitment-deviation period)
 #' @param L minimum regime length (years; at most a third of the series)
 #' @param p significance level of the t-test (two-sided); ignored if \code{sig} is given
 #' @param sig critical t value (default \code{qt(1 - p/2, 2L - 2)})
 #' @param ndraws number of draws for P(shift) (0: none)
-#' @param nsim number of AR(1) null series
+#' @param nsim number of AR(1) null series (0: none)
 #' @param seed random seed
 #' @return list of class \code{ss3stars}: shifts, regimes, series, null and settings
-#' @keywords internal
+#' @seealso \code{\link{ss3plot_stars}()}, \code{\link{ss3_starstab}()}, \code{\link{ss3plot_tvdevs}()}
+#' @examples
+#' her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+#' tv <- ss3_tvdevs(her)
+#' st <- ss3_stars(tv, component = "Recruitment deviation", years = c(1974, 2023), nsim = 200)
+#' st
+#' ss3plot_stars(st)
 #' @export
 ss3_stars <- function(x, component = NULL, years = NULL, L = 10, p = 0.1, sig = NULL, ndraws = 500, nsim = 500,
                       seed = 1){
@@ -337,7 +353,7 @@ ss3_stars <- function(x, component = NULL, years = NULL, L = 10, p = 0.1, sig = 
     ps <- cnt/length(j)
   }
   rho <- .ac1(med); sdv <- stats::sd(med)
-  n0 <- vapply(seq_len(nsim), function(i) length(.stars_all(.ar1sim(n, rho, sdv), L, sig)), 0)
+  n0 <- if(nsim > 0) vapply(seq_len(nsim), function(i) length(.stars_all(.ar1sim(n, rho, sdv), L, sig)), 0) else NA_real_
   q <- if(!is.null(s$E)) apply(s$E, 2, stats::quantile, c(0.025, 0.975)) else matrix(NA_real_, 2, n)
   series <- data.table(year = yrs, median = med, lci = q[1, ], uci = q[2, ], P.shift = ps,
                        regime = findInterval(yrs, regimes$start))
@@ -358,6 +374,39 @@ print.ss3stars <- function(x, ...){
               x$null[["rho"]], x$null[["median.null"]], 100*x$null[["P.any.null"]], max(1, x$null[["n.shifts"]]),
               x$null[["P.null"]]))
   invisible(x)
+}
+
+#' Table of STARS regime shifts for several series
+#'
+#' Summarises \code{\link{ss3_stars}()} results of several series (e.g. the surplus-production anomalies and the
+#' time-varying components) in one table: the shift years (start of each new regime), their support across draws
+#' (P(shift) within +-1 year; \code{NA} where there are no draws), the lag-1 autocorrelation of the series and the
+#' share of AR(1) series with the same autocorrelation and SD that have at least as many shifts. A shift count that is
+#' common under the AR(1) null is not evidence of a regime.
+#'
+#' @param ... named \code{ss3stars} objects, or one named list of them
+#' @param digits rounding of the probabilities and autocorrelation
+#' @return data.table: series, years, shifts, P.shift.pm1, acf1, P.null
+#' @seealso \code{\link{ss3_stars}()}
+#' @examples
+#' her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+#' tv <- ss3_tvdevs(her)
+#' ss3_starstab(`Recruitment deviation` = ss3_stars(tv, years = c(1974, 2023), nsim = 200),
+#'              `Natural mortality` = ss3_stars(tv, component = "Natural mortality", years = c(1974, 2023), nsim = 200))
+#' @export
+ss3_starstab <- function(..., digits = 2){
+  x <- list(...)
+  if(length(x) == 1 && is.list(x[[1]]) && !inherits(x[[1]], "ss3stars")) x <- x[[1]]
+  if(!all(vapply(x, inherits, TRUE, "ss3stars"))) stop("all arguments must be ss3_stars() objects", call. = FALSE)
+  nm <- names(x); if(is.null(nm)) nm <- rep("", length(x))
+  nm[!nzchar(nm)] <- vapply(x[!nzchar(nm)], function(s) s$component %||% "series", "")
+  rbindlist(lapply(seq_along(x), function(i){ s <- x[[i]]
+    pm <- s$shifts$P.shift.pm1
+    data.table(series = nm[i], years = paste(range(s$series$year), collapse = "-"),
+               shifts = if(nrow(s$shifts)) paste(s$shifts$start, collapse = ", ") else "none",
+               P.shift.pm1 = if(!nrow(s$shifts)) "" else if(all(is.na(pm))) NA_character_ else
+                 paste(round(pm, digits), collapse = ", "),
+               acf1 = round(s$null[["rho"]], digits), P.null = round(s$null[["P.null"]], digits)) }))
 }
 
 # Process diagnostics -------------------------------------------------------------------------------------------
@@ -497,7 +546,10 @@ ss3_procdecomp <- function(procdev, tvdevs, rec.lag = max(0, attr(procdev, "amat
 #' @param x \code{ss3_procdev()} object
 #' @param ss3rep SS3 report, for the equilibrium curve
 #' @return patchwork of two ggplots
-#' @keywords internal
+#' @seealso \code{\link{ss3_procdev}()}
+#' @examples
+#' her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+#' ss3plot_procdev(ss3_procdev(her), her)
 #' @export
 ss3plot_procdev <- function(x, ss3rep){
   eq <- as.data.table(ss3_eqcurve(ss3rep))
@@ -524,21 +576,65 @@ ss3plot_procdev <- function(x, ss3rep){
 
 #' Plot time-varying components, one panel each
 #'
+#' Plots the components of \code{\link{ss3_tvdevs}()}: recruitment deviations (with 95\% intervals, coloured by
+#' period), the natural mortality anomaly, other time-varying biology and the weight-at-age year and cohort
+#' effects. With \code{stars = TRUE}, the STARS regimes of each component (\code{\link{ss3_stars}()}) are added as
+#' bands (regime mean +- SD); for the recruitment deviations they are computed over the main period only, because
+#' early and late deviations are shrunk towards zero.
+#'
 #' @param x \code{ss3_tvdevs()} object
-#' @param components components to show (default: all)
+#' @param components components to show (default: all), in the order given
+#' @param years range of years to show (default: all)
+#' @param stars add STARS regime bands
+#' @param L,p minimum regime length and significance level passed to \code{ss3_stars()}
+#' @param ncol number of panel columns
 #' @return ggplot
-#' @keywords internal
+#' @seealso \code{\link{ss3_tvdevs}()}, \code{\link{ss3_stars}()}, \code{\link{ss3plot_stars}()}
+#' @examples
+#' her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+#' tv <- ss3_tvdevs(her)
+#' ss3plot_tvdevs(tv, years = c(1960, 2024))
+#' ss3plot_tvdevs(tv, components = c("Recruitment deviation", "Natural mortality"), years = c(1960, 2024),
+#'                stars = TRUE)
 #' @export
-ss3plot_tvdevs <- function(x, components = NULL){
+ss3plot_tvdevs <- function(x, components = NULL, years = NULL, stars = FALSE, L = 10, p = 0.1, ncol = 1){
   dt <- as.data.table(x)
-  if(!is.null(components)) dt <- dt[component %in% components]
+  first <- c("Recruitment deviation", "Natural mortality", "Weight-at-age (year effect)", "Weight-at-age (cohort effect)")
+  cc <- components %||% c(intersect(first, unique(dt$component)), setdiff(unique(dt$component), first))
+  dt <- dt[component %in% cc]
+  if(!is.null(years)) dt <- dt[year >= min(years) & year <= max(years)]
+  dt[, component := factor(component, levels = cc)]
+  dt[, ptype := ifelse(component == "Recruitment deviation", type, "estimate")]
   dt[, `:=`(lo = value - 1.96*se, hi = value + 1.96*se)]
-  ggplot2::ggplot(dt, ggplot2::aes(year, value)) +
-    ggplot2::geom_hline(yintercept = 0, linetype = 2, colour = "grey50") +
-    ggplot2::geom_linerange(data = dt[is.finite(se)], ggplot2::aes(ymin = lo, ymax = hi, colour = type), alpha = 0.6) +
-    ggplot2::geom_line(colour = "grey50") + ggplot2::geom_point(ggplot2::aes(colour = type), size = 1) +
-    ggplot2::facet_wrap(~component, scales = "free_y", ncol = 1) +
-    ggplot2::labs(x = "Year", y = "Deviation / log anomaly", colour = NULL) + theme_ss3()
+  rtypes <- intersect(c("Early_InitAge", "Early", "Main", "Late", "ForeRecr"), unique(dt$ptype))
+  cols <- c(Early_InitAge = "#E69F00", Early = "#D55E00", Main = "black", Late = "#0072B2", ForeRecr = "grey60",
+            estimate = "black")
+  p0 <- ggplot2::ggplot(dt, ggplot2::aes(year, value))
+  if(stars){
+    rg <- rbindlist(lapply(cc, function(k){
+      yk <- if(k == "Recruitment deviation" && any(dt[component == k, type] == "Main"))
+        range(dt[component == k & type == "Main", year]) else range(dt[component == k, year])
+      if(sum(dt$component == k & dt$year >= yk[1] & dt$year <= yk[2]) < 6) return(NULL)
+      st <- ss3_stars(x, component = k, years = yk, L = L, p = p, ndraws = 0, nsim = 0)
+      st$regimes[, component := factor(k, levels = cc)]
+    }))
+    if(nrow(rg)){
+      rg[, `:=`(xmin = start - 0.5, xmax = end + 0.5, ymin = mean - sd, ymax = mean + sd)]
+      rg[!is.finite(sd), `:=`(ymin = mean, ymax = mean)]
+      p0 <- p0 + ggplot2::geom_rect(data = rg, ggplot2::aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
+                                    inherit.aes = FALSE, fill = "steelblue", alpha = 0.2) +
+        ggplot2::geom_segment(data = rg, ggplot2::aes(x = xmin, xend = xmax, y = mean, yend = mean),
+                              inherit.aes = FALSE, colour = "steelblue", linewidth = 0.9)
+    }
+  }
+  p0 + ggplot2::geom_hline(yintercept = 0, linetype = 2, colour = "grey50") +
+    ggplot2::geom_linerange(data = dt[is.finite(se) & se > 0], ggplot2::aes(ymin = lo, ymax = hi, colour = ptype),
+                            alpha = 0.6) +
+    ggplot2::geom_line(colour = "grey50") + ggplot2::geom_point(ggplot2::aes(colour = ptype), size = 1) +
+    ggplot2::scale_colour_manual(values = cols, breaks = rtypes, name = NULL) +
+    ggplot2::facet_wrap(~component, scales = "free_y", ncol = ncol) +
+    ggplot2::labs(x = "Year", y = "Deviation / log anomaly",
+                  caption = if(stars) sprintf("bands: STARS regimes (L = %d), mean +- SD", L)) + theme_ss3()
 }
 
 #' Plot STARS regimes (mean +- SD boxes) with P(shift) across draws
@@ -546,7 +642,11 @@ ss3plot_tvdevs <- function(x, components = NULL){
 #' @param x \code{ss3_stars()} object
 #' @param ylab y-axis label
 #' @return patchwork of two ggplots (one ggplot without draws)
-#' @keywords internal
+#' @seealso \code{\link{ss3_stars}()}, \code{\link{ss3_starstab}()}
+#' @examples
+#' her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))$Run1
+#' pd <- ss3_procdev(her)
+#' ss3plot_stars(ss3_stars(pd, years = c(1974, 2023), ndraws = 0, nsim = 200), ylab = "d(t)")
 #' @export
 ss3plot_stars <- function(x, ylab = NULL){
   s <- x$series; rg <- copy(x$regimes)

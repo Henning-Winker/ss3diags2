@@ -83,6 +83,34 @@ sapply(dyn, function(s) round(c(FLCore::refpts(s)[c("B0", "Btgt")])))
 ss3plot_trj(dyn, type = c("SSB", "B/B0", "B/Btgt"), refpts = FALSE)
 ```
 
+The Central Baltic herring (see Model ensembles and Time-varying processes) shows why the choice matters. The three runs differ in natural mortality,
+and in all three the dynamic B0 fell from the virgin level (about 3.6 Mt) before 1970 to between 2 and 3.5 Mt
+since the 1990s. A 1990-1999 reference period and the SS3 target of 30% of B0:
+
+```{r stat-dynb0-her, fig.height = 10, fig.width = 9}
+her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", package = "ss3diags2"))
+patchwork::wrap_plots(lapply(names(her), function(k)
+  ss3plot_dynb0(her[[k]], ref = 1990:1999, btgt = 0.3) + ggplot2::ggtitle(k)), ncol = 1, guides = "collect") &
+  ggplot2::theme(legend.position = "bottom")
+```
+
+```{r stat-dynb0-her-tab}
+knitr::kable(t(sapply(her, function(r){
+  b0 <- r$Dynamic_Bzero; b0 <- b0[b0$Yr != "VIRG", ]
+  b0$Yr <- as.numeric(b0$Yr); b0 <- tapply(b0$SSB_nofishing, b0$Yr, sum)
+  dq <- r$derived_quants
+  round(c(`static B0` = dq["SSB_unfished", "Value"], virgin = dq["SSB_Virgin", "Value"],
+          `dynamic B0 2023` = b0[["2023"]], `dynamic B0 2024` = b0[["2024"]],
+          `B0 1990-1999` = mean(b0[as.character(1990:1999)])) / 1e6, 2)
+})), caption = "Herring: static, virgin and dynamic B0 (Mt).")
+```
+
+Two points stand out. First, the static B0 (the SS3 `SSB_unfished`, from the biology of the benchmark years)
+differs from the virgin SSB that the dynamic B0 starts from: 20% and 40% above it in Run1 and Run3, 15% below it in
+Run2. With time-varying M and weight-at-age the static B0 is not the unfished level of any year in the series. Second, the dynamic B0 of Run1
+jumps in the end year. That value comes straight from the SS3 `Dynamic_Bzero` table and is worth checking in the
+model (end-year biology or forecast recruitment) before an annual denominator is used for advice.
+
 > **Dynamic B0.** The annual ratio separates the effect of fishing from that of recruitment: B/B0dyn falls only
 > where fishing removed biomass. A reference period fixes B0 at the productivity of that period. State which
 > denominator was used, as the status (and the Kobe quadrant) can change with it.

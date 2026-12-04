@@ -759,7 +759,7 @@ ss3plot_dynb0 <- function(ss3rep, ref = NULL, btgt = NULL, ci = 0.95, text = TRU
                         vjust = -0.4, hjust = 0, size = 3, colour = "darkgreen")
   }
   p <- p + ggplot2::scale_colour_manual(values = cols, name = NULL) +
-    ggplot2::scale_y_continuous(limits = c(0, NA), expand = ggplot2::expansion(c(0, 0.05))) +
+    ggplot2::scale_y_continuous(limits = c(0, NA), expand = ggplot2::expansion(c(0, 0.1))) +
     ggplot2::labs(x = "Year", y = paste0("SSB (", ss3rep$SpawnOutputUnits %||% "biomass", ")")) +
     ggplot2::theme_bw() + ggplot2::theme(legend.position = "bottom")
   if(text) p <- p + ggplot2::ggtitle("Dynamic B0: SSB with and without fishing")

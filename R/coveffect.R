@@ -54,7 +54,7 @@ utils::globalVariables(c("value", "se", "z", "lambda", "fit", "lo", "hi", "AICc"
 #' Error in the covariate itself (a noisy index, or a proxy for the conditions the fish experience) is not modelled:
 #' it attenuates beta further (regression dilution), so beta is then a lower bound.
 #'
-#' @param x \code{ss3_tvdevs()} object, \code{ss3_procdev()} object, or data.frame(year, value[, se][, iter])
+#' @param x \code{ss3_tvdevs()} object, \code{ss3_procdev()} object, or a data.frame with columns year and value (optional: se, iter)
 #' @param env data.frame(year, covariate1, ...)
 #' @param var covariate name (default: the first covariate in \code{env})
 #' @param lag lag(s) in years; the covariate in year y is paired with the deviation in year y + lag. With several
