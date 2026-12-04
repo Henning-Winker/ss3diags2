@@ -21,7 +21,8 @@ ss3stk(
   btgt = NULL,
   area = FALSE,
   years = NULL,
-  rpbase = c("Btgt", "B0")
+  rpbase = c("Btgt", "B0"),
+  dynB0 = NULL
 )
 }
 \arguments{
@@ -47,7 +48,8 @@ SSB(y + 1) in Kobe plots with \code{lag = 1})}
 
 \item{source}{\code{"auto"}, \code{"derived"} or \code{"timeseries"} (MLE only)}
 
-\item{btgt}{biomass target as a fraction of B0 for \code{source = "timeseries"} (default the SS3 \code{btarg})}
+\item{btgt}{biomass target as a fraction of B0 for \code{source = "timeseries"} and \code{dynB0} (default the SS3
+\code{btarg})}
 
 \item{area}{for area-structured models: return \code{FLStocks} with the stock (as \code{output = "mle"}) and one
 FLStockR per area (MLE). By area, SSB is the spawning output at spawning time, recruitment and catch (expected
@@ -62,6 +64,15 @@ the stock Ftgt, and MSY is not defined.}
 
 \item{rpbase}{reference of fractional \code{blim} and \code{bpa}: \code{"Btgt"} (default) or \code{"B0"} (e.g.
 \code{blim = 0.1, rpbase = "B0"} for Blim = 10\% B0)}
+
+\item{dynB0}{dynamic B0 reference points for stocks with large changes in productivity, from the SS3 dynamic B0
+(\code{ss3rep$Dynamic_Bzero$SSB_nofishing}: the stock projected with the estimated recruitment deviations and no
+fishing). \code{NULL} (default): the static SS3 B0. \code{"annual"}: the denominator changes by year, B/Btgt =
+SSB(y)/(btgt x B0dyn(y)) and B/B0 = SSB(y)/B0dyn(y); B0 and Btgt in \code{@refpts} are those of the end year.
+Reference year(s), e.g. \code{1990} or \code{1985:1990}: B0 = dynamic B0 of that year (mean over the years),
+Btgt = btgt x B0, a static reference used by all functions. Blim and Bpa given as fractions follow the same B0. The
+dynamic B0 has no SE: the uncertainty of the ratios is that of SSB. The target fraction is \code{btgt}
+(default the SS3 \code{btarg}, else the static Btgt/B0, e.g. SSBmsy/B0); F reference points are unchanged}
 }
 \value{
 FLStockR
@@ -93,6 +104,9 @@ ss3plot_trj(stki)
 pra <- readRDS(system.file("extdata", "pra.27.3a4a", "pra.27.3a4a.rds", package = "ss3diags2"))
 sa <- ss3stk(pra, area = TRUE)                            # stock and areas
 ss3plot_trj(sa)
+# dynamic B0: denominator by year, or B0 of a reference year
+ss3plot_trj(FLCore::FLStocks(static = ss3stk(ss3sma), dynamic = ss3stk(ss3sma, dynB0 = "annual"),
+            `B0 1990` = ss3stk(ss3sma, dynB0 = 1990)), type = c("SSB", "B/Btgt", "B/B0"))
 }
 \author{
 Henning Winker, Laurence T. Kell

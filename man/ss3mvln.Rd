@@ -13,7 +13,9 @@ ss3mvln(
   fwd = FALSE,
   catch = c("Exp", "Obs", "kill_bio", "dead_bio", "ret_bio"),
   seed = 123,
-  virgin = FALSE
+  virgin = FALSE,
+  dynB0 = NULL,
+  btgt = NULL
 )
 }
 \arguments{
@@ -37,6 +39,14 @@ year are SS3 forecast values)}
 \item{seed}{random seed}
 
 \item{virgin}{(\code{"annual"} only) B/B0 relative to virgin rather than unfished SSB}
+
+\item{dynB0}{dynamic B0 reference points from \code{ss3rep$Dynamic_Bzero$SSB_nofishing} (stocks with large changes
+in productivity): \code{NULL} (default, the static SS3 B0), \code{"annual"} (B/Btgt and B/B0 relative to the
+dynamic B0 of each year) or reference year(s) (B0 = dynamic B0 of that year, or the mean over the years given);
+see \code{\link{ss3stk}()}}
+
+\item{btgt}{with \code{dynB0}: biomass target as a fraction of B0 (default the SS3 \code{btarg}, else the static
+Btgt/B0, e.g. SSBmsy/B0)}
 }
 \value{
 list of class \code{ss3mvln}: \code{flqs} (FLQuants with the draws as iterations: SSB, F, Rec, Catch,

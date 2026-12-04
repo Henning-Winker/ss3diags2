@@ -73,7 +73,8 @@
       m <- rbindlist(list(mle[, .(year, quant = "SSB", data = SSB)], mle[, .(year, quant = "F", data = F)],
                           mle[, .(year, quant = "Rec", data = Recr)], mle[, .(year, quant = "Catch", data = Catch)],
                           mle[, .(year, quant = "B/Btgt", data = stock)], mle[, .(year, quant = "F/Ftgt", data = harvest)],
-                          mle[, .(year, quant = "B/B0", data = SSB/b0)], mle[, .(year, quant = "Catch/MSY", data = Catch/msy)]))
+                          mle[, .(year, quant = "B/B0", data = if("depl" %in% names(mle)) depl else SSB/b0)],
+                          mle[, .(year, quant = "Catch/MSY", data = Catch/msy)]))
       s[m, est := i.data, on = .(year, quant)]
     }
     return(s)
@@ -139,18 +140,24 @@
 #' @param fwd show the years after the assessment end year (default \code{FALSE}: a stock built with
 #'   \code{ss3stk(fwd = TRUE)} for the lagged Kobe plot is shown up to the end year; F and catch of the next year are
 #'   SS3 forecast values)
+#' @param ylim y-axis limits: \code{c(lower, upper)} for all panels, or a named list by quantity, e.g.
+#'   \code{list(SSB = c(0, 2e4), `B/Btgt` = c(0, 1.5))}; \code{NA} keeps the data range on that side. Useful for
+#'   depleted stocks, where B0 or early high biomass compress the recent years. Bands are cut at the panel edge,
+#'   lines and reference lines outside the limits are left out.
 #' @param text show the title, subtitle and caption (\code{FALSE}: none; labels inside the plot and legends stay)
 #' @return ggplot
 #' @examples
 #' data(ss3sma)
 #' ss3plot_trj(ss3stk(ss3sma, output = "iters", iters = 200))
+#' ss3plot_trj(ss3stk(ss3sma), type = c("SSB", "B/Btgt"), ylim = list(SSB = c(0, NA), `B/Btgt` = c(0, 2)))
 #' data(retro.sma)
 #' ss3plot_trj(FLCore::FLStocks(ref = ss3stk(retro.sma$replist1), peel1 = ss3stk(retro.sma$replist2)),
 #'             type = c("B/Btgt", "F/Ftgt"))
 #' @export
 ss3plot_trj <- function(x, type = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftgt"),
                         probs = c(0.05, 0.2, 0.5, 0.8, 0.95), refpts = TRUE, colours = NULL, colour = "grey45",
-                        ncol = NULL, label.size = 2.5, fwd = FALSE, ci = TRUE, refnames = NULL, text = TRUE){
+                        ncol = NULL, label.size = 2.5, fwd = FALSE, ci = TRUE, refnames = NULL, ylim = NULL,
+                        text = TRUE){
   .drop_text((function(){
   sl <- .stklist(x)
   if(!fwd) sl <- lapply(sl, .trim_endyr)
@@ -162,12 +169,16 @@ ss3plot_trj <- function(x, type = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftg
     type <- setdiff(type, miss); d <- d[quant %in% type]
   }
   d[, quant := factor(quant, levels = type)][, run := factor(run, levels = names(sl))]
+  lims <- .ylim_spec(ylim, type)
   dr <- if(ci) d[is.finite(lci) & is.finite(uci)] else d[0]
+  dr <- .ylim_cut(dr, lims, c("lci", "uci", "lo1", "hi1"), "squish")
+  yrs <- range(d$year)
+  d <- .ylim_cut(d, lims, "est", "na")
   p <- ggplot2::ggplot(d, ggplot2::aes(year, est))
   if(nr == 1){
     if(nrow(dr)) p <- p + ggplot2::geom_ribbon(data = dr, ggplot2::aes(ymin = lci, ymax = uci), fill = colour, alpha = 0.25) +
       ggplot2::geom_ribbon(data = dr, ggplot2::aes(ymin = lo1, ymax = hi1), fill = colour, alpha = 0.45)
-    p <- p + ggplot2::geom_line(linewidth = 0.6)
+    p <- p + ggplot2::geom_line(linewidth = 0.6, na.rm = TRUE)
   } else {
     # stock by area (ss3stk(area = TRUE)): the stock in black with grey bands, the areas in r4ss colours
     byarea <- names(sl)[1] == "stock" && all(grepl("^area ", names(sl)[-1]))
@@ -176,16 +187,17 @@ ss3plot_trj <- function(x, type = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftg
       stats::setNames(rep_len(cols, nr), names(sl))
     if(nrow(dr)) p <- p + ggplot2::geom_ribbon(data = dr, ggplot2::aes(ymin = lci, ymax = uci, fill = run), alpha = 0.15) +
       ggplot2::geom_ribbon(data = dr, ggplot2::aes(ymin = lo1, ymax = hi1, fill = run), alpha = 0.25)
-    p <- p + ggplot2::geom_line(ggplot2::aes(colour = run), linewidth = 0.7) +
+    p <- p + ggplot2::geom_line(ggplot2::aes(colour = run), linewidth = 0.7, na.rm = TRUE) +
       ggplot2::scale_colour_manual(values = cols) + ggplot2::scale_fill_manual(values = cols, guide = "none")
   }
   bs <- attr(sl[[1]], "basis")
   p <- p + ggplot2::facet_wrap(~ quant, scales = "free_y", ncol = ncol,
                                labeller = ggplot2::as_labeller(.ylab_quant(type, bs))) +
-    ggplot2::expand_limits(y = 0) + ggplot2::labs(x = "Year", y = NULL) + scale_x_year() + theme_ss3()
+    (if(is.null(lims)) ggplot2::expand_limits(y = 0) else .ylim_blank(lims, type, yrs[1])) +
+    ggplot2::labs(x = "Year", y = NULL) + scale_x_year() + theme_ss3()
   # forecast years (fwd = TRUE): dotted line after the assessment end year
   ey <- attr(sl[[1]], "endyr")
-  if(!is.null(ey) && max(d$year) > ey)
+  if(!is.null(ey) && yrs[2] > ey)
     p <- p + ggplot2::geom_vline(xintercept = ey + 0.5, linetype = 3, colour = "grey40") +
       ggplot2::labs(caption = paste0("dotted line: forecast years after ", ey))
   if(!isFALSE(refpts)){
@@ -206,6 +218,7 @@ ss3plot_trj <- function(x, type = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftg
     refs <- if(same) rbind(rel, abs) else rel[name != "Btgt" | quant != "B/B0"]
     refs <- refs[quant %in% type & is.finite(value)]
     if(!is.null(refnames)) refs <- refs[name %in% refnames]
+    refs <- .ylim_cut(refs, lims, "value", "drop")
     refs[, label := .rplab(name, bs)]
     if(nrow(refs)){
       refs[, quant := factor(quant, levels = type)]
@@ -216,7 +229,7 @@ ss3plot_trj <- function(x, type = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftg
         rk <- refs[name == k]; ck <- .rpcols[[k]] %||% "grey30"
         p <- p + ggplot2::geom_hline(data = rk, ggplot2::aes(yintercept = value), colour = ck, linewidth = 0.6,
                                      linetype = lty[[k]] %||% 2) +
-          ggplot2::geom_text(data = rk, ggplot2::aes(x = min(d$year), y = value, label = label), hjust = 0,
+          ggplot2::geom_text(data = rk, ggplot2::aes(x = yrs[1], y = value, label = label), hjust = 0,
                              vjust = -0.4, size = label.size, colour = ck, inherit.aes = FALSE)
       }
     }

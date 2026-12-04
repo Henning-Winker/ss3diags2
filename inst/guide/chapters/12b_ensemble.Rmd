@@ -25,6 +25,15 @@ attr(ens, "weights")
 ss3plot_ensemble(ens, start = 1960)
 ```
 
+For a depleted stock B0 and the early years can squeeze the recent trajectories into the bottom of the panel.
+`start` drops the early years, and `ylim` (as in `ss3plot_trj()` and `ss3plot_retro()`) sets the y limits, for
+all panels or by quantity; bands are cut at the panel edge, and reference lines outside the limits are left out:
+
+```{r ens-ylim, fig.height = 3.5, fig.width = 9}
+ss3plot_ensemble(ens, models = FALSE, start = 1990, type = c("SSB", "B/Btgt"),
+                 ylim = list(SSB = c(0, 1.5e6), `B/Btgt` = c(0, 2.5)))
+```
+
 With hypothetical weights 1.5, 1 and 0.5 (normalised to 0.5, 0.33 and 0.17) the joint ensemble moves towards Run1
 and away from the low-M run:
 

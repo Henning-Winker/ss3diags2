@@ -15,6 +15,10 @@ Synthesis (SS3; Methot and Wetzel 2013) as returned by `r4ss::SS_output()` and p
 - **Fishing mortality and impacts.** F-at-age by fleet, partial F by fleet, gear or area, F and stock by area, and
   the partial impact of fleets on the spawning stock (Wang et al. 2009), from the SS3 report without re-running
   SS3.
+- **Time-varying processes and regimes.** Recruitment deviations, time-varying M and empirical weight-at-age as
+  one table, surplus-production anomalies (process error relative to the equilibrium curve) with MVLN
+  uncertainty, and STARS regime shifts (Rodionov 2004) with the probability of each shift across draws and an
+  AR(1) null.
 - **data.table and ggplot2.** Long tables with FLQuant dimension columns (`len`/`age`, `year`, `unit`, `season`,
   `area`, `iter`, `data`) that convert directly to FLR; no dplyr.
 
@@ -38,9 +42,10 @@ How ss3diags functions map to ss3diags2:
 
 **Part I** (sections 3-10, with a worked example for a two-sex assessment with conditional age-at-length data) goes through the diagnostics of an assessment, from the data to the prediction skill,
 with **checks** at each step (what to look at, what is a red flag, what to do about it), following the
-diagnostics cookbook. **Part II** (sections 11-16) covers stock status and its uncertainty, the timing of F and
-SSB in Kobe plots, the production function, season-, sex- and area-structured models (F by area, stock by area,
-partial impact of fleets) and the FLR outputs. Section 17 summarises the checks and the functions.
+diagnostics cookbook. **Part II** (sections 11-18) covers stock status and its uncertainty (including dynamic B0), the timing of F
+and SSB in Kobe plots, the production function, time-varying processes and regimes, forecasts and ensembles,
+season-, sex- and area-structured models (F by area, stock by area, partial impact of fleets) and the FLR outputs.
+Section 19 summarises the checks and the functions.
 
 The examples ship with the package:
 
@@ -50,6 +55,6 @@ The examples ship with the package:
 | `ss3sma`, `retro.sma`, `aspm.sma` | North Atlantic shortfin mako (cookbook) | runs tests, retrospective, status, Kobe |
 | `ss3phk`, `retro.phk`, `aspm.phk` | Pacific hake (cookbook) | Dirichlet-multinomial OSA residuals, hindcast |
 | `hke.37.17-18.rds` | European hake in the Adriatic Sea (GFCM benchmark 2024), two sexes, eight fleets, three surveys, conditional age-at-length | worked example: growth by sex, sex ratios, conditional age-at-length, impact by gear |
-| `her.27.25-2932.rds` | Central Baltic herring, three SS3 runs with alternative M | model ensembles |
+| `her.27.25-2932.rds` | Central Baltic herring, three SS3 runs with alternative time-varying M, empirical weight-at-age | dynamic B0, time-varying processes and regimes, model ensembles |
 | `hke.37.17-18_fwd.rds` | Adriatic hake, SS3 forecast runs for three F scenarios (`SSsummarize()` summary) | short-term forecasts |
 | `pra.27.3a4a.rds` | northern shrimp, four seasons, hermaphrodite, two areas, six area-specific fleets | structured models, F by area, impact |

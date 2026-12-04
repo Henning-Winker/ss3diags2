@@ -13,6 +13,7 @@ ss3plot_ensemble(
   colours = NULL,
   start = NULL,
   end = NULL,
+  ylim = NULL,
   ...,
   text = TRUE
 )
@@ -32,6 +33,9 @@ ss3plot_ensemble(
 
 \item{start, end}{first and last year to plot}
 
+\item{ylim}{y-axis limits, as in \code{\link{ss3plot_trj}()}: \code{c(lower, upper)} for all panels or a named
+list by quantity, e.g. \code{list(SSB = c(0, 5e4), `B/Btgt` = c(0, 2))}, for depleted stocks}
+
 \item{...}{further arguments to \code{\link{ss3plot_trj}()}}
 
 \item{text}{show the title, subtitle and caption (\code{FALSE}: none; labels inside the plot and legends stay)}
@@ -48,4 +52,5 @@ her <- readRDS(system.file("extdata", "her.27.25-2932", "her.27.25-2932.rds", pa
 ens <- ss3_ensemble(her, iters = 200)
 ss3plot_ensemble(ens, start = 1960)
 ss3plot_ensemble(ens, models = FALSE, type = c("B/Btgt", "F/Ftgt"))
+ss3plot_ensemble(ens, start = 1990, type = c("SSB", "B/Btgt"), ylim = list(SSB = c(0, 1.5e6), `B/Btgt` = c(0, 2)))
 }

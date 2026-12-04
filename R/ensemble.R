@@ -119,6 +119,8 @@ ss3_ensemble <- function(x, weights = NULL, iters = 1000, joint = TRUE, method =
 #' @param joint show the joint ensemble
 #' @param probs quantiles for the bands
 #' @param start,end first and last year to plot
+#' @param ylim y-axis limits, as in \code{\link{ss3plot_trj}()}: \code{c(lower, upper)} for all panels or a named
+#'   list by quantity, e.g. \code{list(SSB = c(0, 5e4), `B/Btgt` = c(0, 2))}, for depleted stocks
 #' @param colours model colours (default r4ss colours; the joint ensemble is black)
 #' @param ... further arguments to \code{\link{ss3plot_trj}()}
 #' @param text show the title, subtitle and caption (\code{FALSE}: none; labels inside the plot and legends stay)
@@ -128,16 +130,17 @@ ss3_ensemble <- function(x, weights = NULL, iters = 1000, joint = TRUE, method =
 #' ens <- ss3_ensemble(her, iters = 200)
 #' ss3plot_ensemble(ens, start = 1960)
 #' ss3plot_ensemble(ens, models = FALSE, type = c("B/Btgt", "F/Ftgt"))
+#' ss3plot_ensemble(ens, start = 1990, type = c("SSB", "B/Btgt"), ylim = list(SSB = c(0, 1.5e6), `B/Btgt` = c(0, 2)))
 #' @export
 ss3plot_ensemble <- function(x, type = c("SSB", "F", "Rec", "Catch", "B/Btgt", "F/Ftgt"), models = TRUE, joint = TRUE,
-                             probs = c(0.05, 0.2, 0.5, 0.8, 0.95), colours = NULL, start = NULL, end = NULL, ..., text = TRUE){
+                             probs = c(0.05, 0.2, 0.5, 0.8, 0.95), colours = NULL, start = NULL, end = NULL, ylim = NULL, ..., text = TRUE){
   .drop_text((function(){
   nm <- names(x); mods <- setdiff(nm, "Joint")
   sel <- c(if(models) mods, if(joint && "Joint" %in% nm) "Joint")
   if(!length(sel)) stop("nothing to plot", call. = FALSE)
   cols <- c(stats::setNames(colours %||% ss3runcols(length(mods)), mods), Joint = "black")[sel]
   sl <- lapply(as.list(x)[sel], .win_stk, start = start, end = end)
-  p <- ss3plot_trj(FLCore::FLStocks(sl), type = type, probs = probs, colours = cols, ...)
+  p <- ss3plot_trj(FLCore::FLStocks(sl), type = type, probs = probs, colours = cols, ylim = ylim, ...)
   w <- attr(x, "weights")
   if(!is.null(w)) p <- p + ggplot2::labs(subtitle = paste0("weights: ", paste0(w$model, " ", round(w$weight, 2),
                                                                                collapse = ", ")))
