@@ -52,6 +52,41 @@ str(attr(ss3stk(ss3sma), "basis")[c("B", "F", "C", "bbasis", "fbasis")])
 str(attr(ss3stk(ss3simple), "basis")[c("B", "F", "C", "bbasis", "fbasis")])
 ```
 
+## Dynamic B0: stocks with changing productivity
+
+For stocks with large changes in productivity a fixed (static) B0 can be a poor reference: the stock may never
+return to its virgin level even without fishing. SS3 reports the *dynamic B0*, the SSB projected with the estimated
+recruitment deviations and no fishing (`Dynamic_Bzero$SSB_nofishing` in the report). `ss3stk(dynB0 = )` uses it in
+place of the static B0, with two choices:
+
+- `dynB0 = "annual"`: the denominator changes by year, B/Btgt = SSB(y)/(btgt × B0dyn(y)) and B/B0 = SSB(y)/B0dyn(y).
+  The reference points in `@refpts` are those of the end year.
+- `dynB0 = 1990` or `dynB0 = 1985:1990`: B0 is the dynamic B0 of a reference year (or the mean over a period), a
+  static reference used by all functions.
+
+The target fraction `btgt` defaults to the SS3 `btarg`, else to the static Btgt/B0 (e.g. SSBmsy/B0); F reference
+points are unchanged, and Blim and Bpa given as fractions follow the same B0. The dynamic B0 is a deterministic
+SS3 output without SE, so the uncertainty of the ratios is that of SSB. The labels show the choice (`dB40` for
+the annual denominator, `B40[1985-1990]` for a reference period).
+
+`ss3plot_dynb0()` shows the two SSB series behind the ratio, as `r4ss::SSplotDynamicB0()`: SSB with fishing (and
+its CI) and without fishing (the dynamic B0), with the static B0 and optionally a reference period and target:
+
+```{r stat-dynb0-plot, fig.height = 4.5, fig.width = 9}
+ss3plot_dynb0(ss3phk, ref = 1966:1975, btgt = 0.4)
+```
+
+```{r stat-dynb0, fig.height = 4, fig.width = 9}
+dyn <- FLCore::FLStocks(static = ss3stk(ss3phk), dynamic = ss3stk(ss3phk, dynB0 = "annual"),
+                        `B0 1966-1975` = ss3stk(ss3phk, dynB0 = 1966:1975))
+sapply(dyn, function(s) round(c(FLCore::refpts(s)[c("B0", "Btgt")])))
+ss3plot_trj(dyn, type = c("SSB", "B/B0", "B/Btgt"), refpts = FALSE)
+```
+
+> **Dynamic B0.** The annual ratio separates the effect of fishing from that of recruitment: B/B0dyn falls only
+> where fishing removed biomass. A reference period fixes B0 at the productivity of that period. State which
+> denominator was used, as the status (and the Kobe quadrant) can change with it.
+
 ## Key quantities as FLQuants
 
 ```{r stat-flqs}
